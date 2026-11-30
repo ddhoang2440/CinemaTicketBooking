@@ -5,6 +5,8 @@ declare global {
   namespace Express {
     interface Request {
       requestId: string;
+      /** Set by the customer auth middleware (TV1); absent for guests. */
+      user?: { id: string };
     }
   }
 }

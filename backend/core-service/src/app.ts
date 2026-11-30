@@ -5,7 +5,10 @@ import { errorHandler } from './common/middleware/errorHandler.js';
 import { notFoundHandler } from './common/middleware/notFound.js';
 import { requestIdMiddleware } from './common/middleware/requestId.js';
 import { env } from './config/env.js';
+import { bookingsRouter, internalBookingsRouter } from './modules/bookings/bookings.routes.js';
+import { concessionsRouter } from './modules/concessions/concessions.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
 /**
  * Creates the Express 5 application instance for core-service (TV1–TV5 (Modular Core Domain Service)).
@@ -29,6 +32,11 @@ export function createApp(): Express {
   // Infrastructure health endpoints (/health, /health/live, /health/ready & /api/v1/health/*)
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
+
+  app.use('/api/v1/bookings', bookingsRouter);
+  app.use('/api/v1/tickets', ticketsRouter);
+  app.use('/api/v1/concessions', concessionsRouter);
+  app.use('/internal/bookings', internalBookingsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

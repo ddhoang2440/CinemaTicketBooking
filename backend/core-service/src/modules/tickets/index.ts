@@ -1,10 +1,9 @@
 import type { ModuleDescriptor } from '../../common/types/index.js';
 
 /**
- * Module Boundary Placeholder: tickets
+ * Module: tickets
  * Owner: TV4
  * Responsibility: E-ticket issuance and opaque QR token hashes after seat allocation confirmation
- * Note: Do not implement business logic during project scaffolding.
  */
 export const TICKETS_MODULE: ModuleDescriptor = {
   moduleName: 'tickets',
