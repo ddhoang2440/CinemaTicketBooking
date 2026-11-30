@@ -360,7 +360,7 @@ paths:
                       format: email
                     phone:
                       type: string
-                      maxLength: 30
+                      maxLength: 20
                 concessions:
                   type: array
                   items:
@@ -389,8 +389,41 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Booking'
+        '200':
+          description: Idempotent replay of the same hold and Idempotency-Key; returns the existing booking; a guest gets a new guestAccessToken that replaces the previous one
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Hold not found or not owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410':
+          description: Hold expired (HOLD_EXPIRED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid seat count (max 8), incomplete couple pair (COUPLE_PAIR_INCOMPLETE) or unavailable concession
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       security:
       - bearerAuth: []
       - guestSession: []
@@ -1123,6 +1156,40 @@ paths:
                       $ref: '#/components/schemas/Booking'
                 required:
                 - data
+  /bookings/lookup:
+    get:
+      tags:
+      - Bookings
+      operationId: lookupGuestBooking
+      summary: Tra cứu booking của khách bằng mã booking và X-Guest-Booking-Token (token không nằm trong URL)
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 32
+      security:
+      - guestBooking: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Booking'
+                required:
+                - data
+        '404':
+          description: Unknown code, missing or wrong token, or a customer booking (identical response)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /bookings/{bookingId}:
     get:
       tags:
@@ -1175,6 +1242,20 @@ paths:
                     $ref: '#/components/schemas/Booking'
                 required:
                 - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: CANCELLATION_CUTOFF (under 120 minutes before start), ALREADY_CHECKED_IN or BOOKING_NOT_CANCELLABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: REFUND_FAILED; booking stays cancellation_pending and the call can be retried
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /concessions:
     get:
       tags:
@@ -1222,6 +1303,8 @@ paths:
                     $ref: '#/components/schemas/Ticket'
                 required:
                 - data
+        '404':
+          $ref: '#/components/responses/NotFound'
   /checkins/verify:
     post:
       tags:
@@ -1549,12 +1632,16 @@ components:
       type: object
       required:
       - id
+      - bookingCode
       - status
       - totalVnd
       properties:
         id:
           type: string
           format: uuid
+        bookingCode:
+          type: string
+          description: Short uppercase code used for guest lookup
         status:
           type: string
           enum:
@@ -1573,6 +1660,28 @@ components:
         guestAccessToken:
           type: string
           description: Returned once for guest booking, scoped to this booking; never logged
+        tickets:
+          type: array
+          description: Present on lookup; issued only after payment is confirmed
+          items:
+            type: object
+            required:
+            - id
+            - seatId
+            - status
+            properties:
+              id:
+                type: string
+                format: uuid
+              seatId:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                - valid
+                - used
+                - cancelled
     ErrorResponse:
       type: object
       required:

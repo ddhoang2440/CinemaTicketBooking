@@ -181,8 +181,10 @@ paths:
           description: Invalid service JWT
         '403':
           description: Insufficient scope
+        '404':
+          description: Booking not found
         '409':
-          description: Conflict or hold expired requiring refund compensation
+          description: AMOUNT_MISMATCH, or HOLD_EXPIRED (booking set to expired) requiring refund compensation
 
   /internal/notifications/send:
     post:
