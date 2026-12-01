@@ -6,6 +6,10 @@ import { notFoundHandler } from './common/middleware/notFound.js';
 import { requestIdMiddleware } from './common/middleware/requestId.js';
 import { env } from './config/env.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { pricingRouter } from './modules/pricing/index.js';
+import { seatHoldsRouter } from './modules/seat-holds/index.js';
+import { seatsRouter } from './modules/seats/index.js';
+import { showtimesRouter } from './modules/showtimes/index.js';
 
 /**
  * Creates the Express 5 application instance for core-service (TV1–TV5 (Modular Core Domain Service)).
@@ -23,12 +27,16 @@ export function createApp(): Express {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: '100kb' }));
   app.use(requestIdMiddleware);
+  app.use(express.json({ limit: '100kb' }));
 
   // Infrastructure health endpoints (/health, /health/live, /health/ready & /api/v1/health/*)
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
+
+  // TV3 — SH-02 Showtimes, Pricing & Seat availability; SH-03 Atomic seat holds
+  app.use('/api/v1/showtimes', showtimesRouter, pricingRouter, seatsRouter);
+  app.use('/api/v1/seat-holds', seatHoldsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
