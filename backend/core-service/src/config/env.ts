@@ -17,6 +17,12 @@ const envSchema = z.object({
     .default('postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WEB_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  JWT_ISSUER: z.string().min(1).default('cinema-api'),
+  JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
+  JWT_SECRET: z
+    .string()
+    .min(32)
+    .default('replace_with_at_least_32_byte_random_secret_placeholder'),
   CORE_SERVICE_URL: z.string().min(1).default('http://localhost:4001'),
   PAYMENT_SERVICE_URL: z.string().min(1).default('http://localhost:4002'),
   NOTIFICATION_SERVICE_URL: z.string().min(1).default('http://localhost:4003'),
