@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isoDateSchema, isoDateTimeSchema, uuidSchema } from '../../common/validators/index.js';
-import { SHOWTIME_FORMATS, SHOWTIME_STATES } from './showtimes.types.js';
+import { SHOWTIME_FORMATS, SHOWTIME_STATES, SUBTITLE_TYPES } from './showtimes.types.js';
 
 export const listShowtimesQuerySchema = z.object({
   movieId: uuidSchema.optional(),
@@ -21,6 +21,7 @@ export const createShowtimeBodySchema = z
     startsAt: isoDateTimeSchema,
     endsAt: isoDateTimeSchema.optional(),
     format: z.enum(SHOWTIME_FORMATS),
+    subtitleType: z.enum(SUBTITLE_TYPES).optional(),
     state: z.enum(['draft', 'on_sale']).optional(),
   })
   .strict();
@@ -30,6 +31,7 @@ export const updateShowtimeBodySchema = z
     startsAt: isoDateTimeSchema.optional(),
     endsAt: isoDateTimeSchema.optional(),
     format: z.enum(SHOWTIME_FORMATS).optional(),
+    subtitleType: z.enum(SUBTITLE_TYPES).optional(),
     state: z.enum(SHOWTIME_STATES).optional(),
   })
   .strict()
@@ -38,9 +40,11 @@ export const updateShowtimeBodySchema = z
       data.startsAt !== undefined ||
       data.endsAt !== undefined ||
       data.format !== undefined ||
+      data.subtitleType !== undefined ||
       data.state !== undefined,
     {
-      message: 'At least one updatable field (startsAt, endsAt, format, state) must be provided.',
+      message:
+        'At least one updatable field (startsAt, endsAt, format, subtitleType, state) must be provided.',
     },
   );
 

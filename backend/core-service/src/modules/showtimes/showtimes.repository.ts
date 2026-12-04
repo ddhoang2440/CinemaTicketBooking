@@ -1,7 +1,12 @@
 import type { Knex } from 'knex';
 import { throwMappedPgError } from '../../common/errors/pgErrors.js';
 import { getDb } from '../../config/database.js';
-import type { ListShowtimesQuery, ShowtimeFormat, ShowtimeState } from './showtimes.types.js';
+import type {
+  ListShowtimesQuery,
+  ShowtimeFormat,
+  ShowtimeState,
+  SubtitleType,
+} from './showtimes.types.js';
 
 export interface ShowtimeRow {
   id: string;
@@ -11,9 +16,19 @@ export interface ShowtimeRow {
   starts_at: Date | string;
   ends_at: Date | string;
   format: ShowtimeFormat;
+  subtitle_type?: SubtitleType | null;
   state: ShowtimeState;
   created_at: Date | string;
   updated_at: Date | string;
+}
+
+export interface ShowtimeEnrichment {
+  availableSeatsCount: number;
+  isSoldOut: boolean;
+  movieTitle?: string;
+  cinemaName?: string;
+  auditoriumName?: string;
+  minPriceVnd: number | null;
 }
 
 export interface MovieRow {
@@ -130,6 +145,103 @@ export class ShowtimesRepository {
     return { rows, total };
   }
 
+  public async enrichShowtimes(
+    rows: ShowtimeRow[],
+    trx?: Knex.Transaction,
+  ): Promise<Map<string, ShowtimeEnrichment>> {
+    const result = new Map<string, ShowtimeEnrichment>();
+    if (rows.length === 0) return result;
+
+    const db = this.getClient(trx);
+    const showtimeIds = rows.map((r) => r.id);
+    const movieIds = [...new Set(rows.map((r) => r.movie_id))];
+    const cinemaIds = [...new Set(rows.map((r) => r.cinema_id))];
+    const auditoriumIds = [...new Set(rows.map((r) => r.auditorium_id))];
+
+    const [movies, cinemas, auditoriums, availCounts, minPrices] = await Promise.all([
+      db('core.movies').whereIn('id', movieIds).select<{ id: string; title: string }[]>('id', 'title'),
+      db('core.cinemas').whereIn('id', cinemaIds).select<{ id: string; name: string }[]>('id', 'name'),
+      db('core.auditoriums')
+        .whereIn('id', auditoriumIds)
+        .select<{ id: string; name: string }[]>('id', 'name'),
+      db.raw<{ rows: Array<{ showtime_id: string; total: string }> }>(
+        `
+        WITH candidate_seats AS (
+          SELECT
+            shw.id AS showtime_id,
+            s.id AS seat_id,
+            s.couple_pair_id,
+            (
+              shw.state = 'on_sale'
+              AND s.is_active = true
+              AND tp.amount_vnd IS NOT NULL
+              AND sa.id IS NULL
+              AND sh.id IS NULL
+            ) AS is_self_available
+          FROM core.showtimes shw
+          INNER JOIN core.seats s
+            ON s.auditorium_id = shw.auditorium_id
+          LEFT JOIN core.ticket_prices tp
+            ON tp.showtime_id = shw.id
+           AND tp.seat_type = s.seat_type
+          LEFT JOIN core.seat_allocations sa
+            ON sa.showtime_id = shw.id
+           AND sa.seat_id = s.id
+           AND sa.status = 'active'
+          LEFT JOIN core.seat_holds sh
+            ON sh.showtime_id = shw.id
+           AND sh.seat_id = s.id
+           AND sh.status = 'active'
+           AND sh.expires_at > transaction_timestamp()
+          WHERE shw.id = ANY(?::uuid[])
+        )
+        SELECT
+          cs.showtime_id,
+          COUNT(*)::text AS total
+        FROM candidate_seats cs
+        WHERE cs.is_self_available = true
+          AND (
+            cs.couple_pair_id IS NULL
+            OR NOT EXISTS (
+              SELECT 1
+              FROM candidate_seats partner
+              WHERE partner.showtime_id = cs.showtime_id
+                AND partner.couple_pair_id = cs.couple_pair_id
+                AND partner.seat_id <> cs.seat_id
+                AND partner.is_self_available = false
+            )
+          )
+        GROUP BY cs.showtime_id
+        `,
+        [showtimeIds],
+      ),
+      db('core.ticket_prices')
+        .whereIn('showtime_id', showtimeIds)
+        .groupBy('showtime_id')
+        .select<{ showtime_id: string; min_price: string }[]>('showtime_id', db.raw('MIN(amount_vnd)::text as min_price')),
+    ]);
+
+    const movieMap = new Map(movies.map((m) => [m.id, m.title]));
+    const cinemaMap = new Map(cinemas.map((c) => [c.id, c.name]));
+    const audMap = new Map(auditoriums.map((a) => [a.id, a.name]));
+    const availMap = new Map(availCounts.rows.map((a) => [a.showtime_id, Number(a.total)]));
+    const priceMap = new Map(minPrices.map((p) => [p.showtime_id, Number(p.min_price)]));
+
+    for (const row of rows) {
+      const availableSeatsCount = row.state === 'on_sale' ? (availMap.get(row.id) ?? 0) : 0;
+      result.set(row.id, {
+        availableSeatsCount,
+        isSoldOut: row.state === 'on_sale' && availableSeatsCount <= 0,
+        movieTitle: movieMap.get(row.movie_id),
+        cinemaName: cinemaMap.get(row.cinema_id),
+        auditoriumName: audMap.get(row.auditorium_id),
+        minPriceVnd: priceMap.get(row.id) ?? null,
+      });
+    }
+
+    return result;
+  }
+
   public async insertShowtime(
     input: {
       movie_id: string;
@@ -138,6 +250,7 @@ export class ShowtimesRepository {
       starts_at: string;
       ends_at: string;
       format: ShowtimeFormat;
+      subtitle_type?: SubtitleType | null;
       state: ShowtimeState;
     },
     trx: Knex.Transaction,
@@ -160,6 +273,7 @@ export class ShowtimesRepository {
       starts_at?: string;
       ends_at?: string;
       format?: ShowtimeFormat;
+      subtitle_type?: SubtitleType | null;
       state?: ShowtimeState;
     },
     trx: Knex.Transaction,

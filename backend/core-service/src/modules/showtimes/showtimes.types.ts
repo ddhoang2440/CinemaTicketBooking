@@ -3,6 +3,9 @@ import type { PaginationMeta, UtcIsoTimestamp, UserRole } from '@cinema/shared-t
 export const SHOWTIME_FORMATS = ['2D', '3D', 'IMAX'] as const;
 export type ShowtimeFormat = (typeof SHOWTIME_FORMATS)[number];
 
+export const SUBTITLE_TYPES = ['subtitled', 'dubbed', 'original'] as const;
+export type SubtitleType = (typeof SUBTITLE_TYPES)[number];
+
 export const SHOWTIME_STATES = [
   'draft',
   'on_sale',
@@ -32,7 +35,14 @@ export interface ShowtimeDto {
   startsAt: UtcIsoTimestamp;
   endsAt: UtcIsoTimestamp;
   format: ShowtimeFormat;
+  subtitleType: SubtitleType | null;
   state: ShowtimeState;
+  availableSeatsCount?: number;
+  isSoldOut?: boolean;
+  movieTitle?: string;
+  cinemaName?: string;
+  auditoriumName?: string;
+  minPriceVnd?: number | null;
 }
 
 export interface ListShowtimesQuery {
@@ -58,6 +68,7 @@ export interface CreateShowtimeInput {
   startsAt: string;
   endsAt?: string;
   format: ShowtimeFormat;
+  subtitleType?: SubtitleType;
   state?: 'draft' | 'on_sale';
 }
 
@@ -65,5 +76,6 @@ export interface UpdateShowtimeInput {
   startsAt?: string;
   endsAt?: string;
   format?: ShowtimeFormat;
+  subtitleType?: SubtitleType;
   state?: ShowtimeState;
 }

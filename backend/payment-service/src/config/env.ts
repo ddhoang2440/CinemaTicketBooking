@@ -20,6 +20,21 @@ const envSchema = z.object({
   CORE_SERVICE_URL: z.string().min(1).default('http://localhost:4001'),
   PAYMENT_SERVICE_URL: z.string().min(1).default('http://localhost:4002'),
   NOTIFICATION_SERVICE_URL: z.string().min(1).default('http://localhost:4003'),
+  JWT_SECRET: z
+    .string()
+    .min(32)
+    .default('replace_with_at_least_32_byte_random_secret_placeholder'),
+  JWT_ISSUER: z.string().min(1).default('cinema-api'),
+  JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
+  SERVICE_JWT_SECRET: z
+    .string()
+    .min(32)
+    .default('replace_with_at_least_32_byte_internal_service_secret'),
+  SERVICE_JWT_ISSUER: z.string().min(1).default('cinema-internal'),
+  PAYMENT_WEBHOOK_SECRET: z
+    .string()
+    .min(16)
+    .default('dev_payment_webhook_secret_placeholder_32'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   SEAT_HOLD_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   MAX_BOOKING_SEATS: z.coerce.number().int().positive().default(8),

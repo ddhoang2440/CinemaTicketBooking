@@ -87,26 +87,33 @@ export function validateSeatMapIntegrity(seats: SeatRecord[]): void {
   }
 }
 
-function deriveSeatStatus(row: SeatAvailabilityRow): SeatAvailabilityStatus {
+function deriveSeatStatus(
+  row: SeatAvailabilityRow,
+  showtimeState?: string,
+): SeatAvailabilityStatus {
   if (row.is_sold) {
     return 'sold';
   }
   if (row.is_held) {
     return 'held';
   }
-  if (!row.is_active) {
+  if (
+    !row.is_active ||
+    row.amount_vnd === null ||
+    (showtimeState !== undefined && showtimeState !== 'on_sale')
+  ) {
     return 'unavailable';
   }
   return 'available';
 }
 
-function toSeatStateDto(row: SeatAvailabilityRow): SeatStateDto {
+function toSeatStateDto(row: SeatAvailabilityRow, showtimeState?: string): SeatStateDto {
   return {
     id: row.id,
     row: row.row_label,
     number: row.seat_number,
     type: row.seat_type,
-    status: deriveSeatStatus(row),
+    status: deriveSeatStatus(row, showtimeState),
     priceVnd: row.amount_vnd !== null ? toSafeVndInt(row.amount_vnd) : 0,
     couplePairId: row.couple_pair_id ?? null,
   };
@@ -155,6 +162,20 @@ export class SeatsService {
       showtime.auditorium_id,
       trx,
     );
-    return rows.map(toSeatStateDto);
+    const dtos = rows.map((row) => toSeatStateDto(row, showtime.state));
+    const blockedCouplePairs = new Set<string>();
+    for (const dto of dtos) {
+      if (dto.couplePairId && dto.status !== 'available') {
+        blockedCouplePairs.add(dto.couplePairId);
+      }
+    }
+    if (blockedCouplePairs.size > 0) {
+      for (const dto of dtos) {
+        if (dto.couplePairId && dto.status === 'available' && blockedCouplePairs.has(dto.couplePairId)) {
+          dto.status = 'unavailable';
+        }
+      }
+    }
+    return dtos;
   }
 }

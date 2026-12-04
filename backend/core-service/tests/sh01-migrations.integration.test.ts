@@ -184,13 +184,15 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
       (file) => file.startsWith('20261122170') || file.startsWith('20261123100000'),
     );
     const sh03 = files.filter((file) => file.startsWith('20261128120000'));
+    const tv3Subtitle = files.filter((file) => file.startsWith('20261205101000'));
 
     expect(id01).toHaveLength(5);
     expect(ca01).toHaveLength(6);
     expect(sh01).toEqual([...SH01_MIGRATIONS]);
     expect(bo01).toHaveLength(7);
     expect(sh03).toEqual(['20261128120000_add_seat_hold_idempotency_hash.ts']);
-    expect(files).toEqual([...id01, ...ca01, ...sh01, ...bo01, ...sh03]);
+    expect(tv3Subtitle).toEqual(['20261205101000_add_showtime_subtitle_type.ts']);
+    expect(files).toEqual([...id01, ...ca01, ...sh01, ...bo01, ...sh03, ...tv3Subtitle]);
   });
 });
 
@@ -380,7 +382,7 @@ describe.skipIf(!testDatabaseUrl)(
           .select<{ name: string }[]>('name')
           .orderBy('id', 'asc');
         const names = applied.map((row) => row.name);
-        expect(names).toHaveLength(24);
+        expect(names).toHaveLength(25);
 
         const lastCa01Idx = names.findIndex((n) => n.startsWith('20261122160500'));
         const firstSh01Idx = names.findIndex((n) => n.startsWith('20261122161000'));
@@ -458,8 +460,8 @@ describe.skipIf(!testDatabaseUrl)(
           .returning('id');
         expect(allocation?.id).toBeDefined();
 
-        // Roll back SH-03 (1) + BO-01 (7) + SH-01 (5) cleanly and re-apply
-        for (let i = 0; i < 13; i += 1) {
+        // Roll back TV3 subtitle (1) + SH-03 (1) + BO-01 (7) + SH-01 (5) cleanly and re-apply
+        for (let i = 0; i < 14; i += 1) {
           await mergedKnex.migrate.down();
         }
         const remainingAfterDown = await mergedKnex('core.knex_migrations').select('name');
@@ -467,7 +469,7 @@ describe.skipIf(!testDatabaseUrl)(
 
         await mergedKnex.migrate.latest();
         const reapplied = await mergedKnex('core.knex_migrations').select('name');
-        expect(reapplied).toHaveLength(24);
+        expect(reapplied).toHaveLength(25);
       }, 60_000);
     });
 
