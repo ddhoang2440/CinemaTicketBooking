@@ -16,6 +16,7 @@ redis:7-alpine         Shared Redis rate limiter (port 6379)
 core-api               Express 5 Core Service (port 4001, schema: core)
 payment-api            Express 5 Payment Service (port 4002, schema: payment)
 notification-api       Express 5 Notification Service (port 4003, schema: notification)
+mailpit                SMTP test sink (port 1025; web UI port 8025)
 web                    React 19 SPA served via Nginx (port 8080 -> 80)
 ```
 
@@ -50,8 +51,14 @@ JWT_SECRET=replace_with_at_least_32_byte_random_secret_placeholder
 REFRESH_COOKIE_NAME=cinema_refresh
 
 SERVICE_JWT_ISSUER=cinema-internal
-SERVICE_JWT_AUDIENCE=cinema-services
+SERVICE_JWT_AUDIENCE=notification-service
 SERVICE_JWT_SECRET=replace_with_at_least_32_byte_internal_service_secret
+
+SMTP_HOST=localhost
+SMTP_PORT=1025
+MAILPIT_SMTP_PORT=1025
+MAILPIT_WEB_PORT=8025
+SMTP_FROM=Cinema Booking <no-reply@cinema.local>
 
 PAYMENT_WEBHOOK_SECRET=replace_with_at_least_32_byte_webhook_hmac_secret
 
@@ -73,10 +80,14 @@ node infrastructure/scripts/check-health.mjs
 ```
 
 Health endpoints mặc định:
+
 - Core Service: `http://localhost:4001/health`
 - Payment Service: `http://localhost:4002/health`
 - Notification Service: `http://localhost:4003/health`
+- Mailpit UI: `http://localhost:8025`
 - Frontend SPA: `http://localhost:8080`
+
+Compose dùng `.env` ở thư mục gốc để nội suy cấu hình và nạp `backend/core-service/.env` vào `core-api`; `environment` ghi đè các biến trùng tên trong `env_file`. Đặt `JWT_SECRET` và các biến `SERVICE_JWT_*` dùng chung trong `.env` gốc vì Compose truyền các giá trị này cho Core/Notification từ đó. Trong Docker network, Notification Service luôn gửi SMTP tới `mailpit:1025` (không dùng `localhost`). Mặc định Compose chạy `NODE_ENV=development`; nếu chạy production, hãy thay placeholder bằng secret thật. `SERVICE_JWT_SECRET` phải giống nhau giữa Core và Notification Service.
 
 ## 5. Dấu kiểm triển khai ACCEPTED
 

@@ -108,7 +108,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
     const wrapper = express();
     wrapper.use((req, _res, next) => {
       const userId = req.header('x-test-user');
-      if (userId) req.user = { id: userId };
+      if (userId) req.user = { id: userId, role: 'customer' };
       next();
     });
     wrapper.use(createApp());

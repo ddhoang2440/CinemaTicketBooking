@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Cinema Ticket Booking Public API — Contract v4 (3-Service SOA)
   version: 0.4.0
-  description: Public REST API contract dự kiến (Core Service :4001 & Payment Service :4002). Đã đồng bộ D-04 (ACCEPTED — REVISED: 3 Express services, 3 PostgreSQL schemas) và D-05..D-18; chưa phải API nghiệp vụ chạy thực tế.
+  description: "Public REST API contract dự kiến (Core Service :4001 & Payment Service :4002). Đã đồng bộ D-04 (ACCEPTED — REVISED: 3 Express services, 3 PostgreSQL schemas) và D-05..D-18; chưa phải API nghiệp vụ chạy thực tế."
 servers:
 - url: http://localhost:4001/api/v1
   description: Core Service public API (local default)
@@ -63,14 +63,37 @@ paths:
                     required:
                     - accessToken
                     - expiresInSeconds
+                    - user
                     properties:
                       accessToken:
                         type: string
                       expiresInSeconds:
                         type: integer
                         example: 900
+                      user:
+                        type: object
+                        required:
+                        - id
+                        - email
+                        - role
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          email:
+                            type: string
+                            format: email
+                          role:
+                            type: string
+          headers:
+            Set-Cookie:
+              description: HttpOnly; Secure; SameSite=Strict refresh session cookie, rotated by /auth/refresh.
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
   /movies:
@@ -644,9 +667,11 @@ paths:
                 password:
                   type: string
                   minLength: 12
+                  pattern: '^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9]).+$'
                 fullName:
                   type: string
-                  minLength: 1
+                  minLength: 2
+                  maxLength: 100
               required:
               - email
               - password
@@ -661,15 +686,31 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/UserProfile'
+                    type: object
+                    required:
+                    - id
+                    - email
+                    - status
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      email:
+                        type: string
+                        format: email
+                      status:
+                        type: string
+                        const: pending
                 required:
                 - data
+        '409':
+          $ref: '#/components/responses/Conflict'
   /auth/verify-email:
     post:
       tags:
       - Auth
       operationId: verifyEmail
-      summary: Xác thực email theo token một lần
+      summary: Xác thực email bằng mã 6 chữ số
       requestBody:
         required: true
         content:
@@ -678,34 +719,115 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                token:
+                verificationCode:
                   type: string
+                  pattern: '^[0-9]{6}$'
               required:
-              - token
+              - verificationCode
       security: []
       responses:
         '200':
           description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message
+                    properties:
+                      message:
+                        type: string
+        '400':
+          description: Verification code is invalid, expired, or already consumed.
   /auth/refresh:
     post:
       tags:
       - Auth
       operationId: refresh
-      summary: Refresh rotation qua cookie HttpOnly; cần CSRF protection
-      security: []
+      summary: Refresh rotation qua cookie HttpOnly, Secure và SameSite Strict
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uri
+      security:
+      - refreshCookie: []
       responses:
         '200':
-          description: Success
+          description: Rotates the refresh token and returns a new 15-minute access token.
+          headers:
+            Set-Cookie:
+              description: Replacement HttpOnly; Secure; SameSite=Strict refresh session cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - accessToken
+                    - expiresInSeconds
+                    properties:
+                      accessToken:
+                        type: string
+                      expiresInSeconds:
+                        type: integer
+                        const: 900
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /auth/logout:
     post:
       tags:
       - Auth
       operationId: logout
       summary: Revoke refresh session
-      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uri
+      security:
+      - refreshCookie: []
       responses:
         '200':
-          description: Success
+          description: Revokes the refresh session and clears its cookie.
+          headers:
+            Set-Cookie:
+              description: Expired refresh cookie with matching path and security attributes.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message
+                    properties:
+                      message:
+                        type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /users/me:
     get:
       tags:
@@ -723,9 +845,39 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/UserProfile'
+                    type: object
+                    required:
+                    - user
+                    properties:
+                      user:
+                        type: object
+                        required:
+                        - id
+                        - role
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          role:
+                            type: string
+                            enum:
+                            - customer
+                            - staff
+                            - manager
+                            - admin
+                          cinemaId:
+                            type:
+                            - string
+                            - 'null'
+                            format: uuid
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type: string
                 required:
                 - data
+                - meta
     patch:
       tags:
       - Users
@@ -1439,6 +1591,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: cinema_refresh
+      description: HttpOnly; Secure; SameSite=Strict refresh-session cookie.
     guestSession:
       type: apiKey
       in: header
@@ -1850,7 +2007,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
 x-accepted-decisions:
-  D-04: ACCEPTED — REVISED (2026-11-18) — 3 Express services (core-service, payment-service, notification-service), 1 PostgreSQL (3 owned schemas: core, payment, notification)
+  D-04: "ACCEPTED — REVISED (2026-11-18) — 3 Express services (core-service, payment-service, notification-service), 1 PostgreSQL (3 owned schemas: core, payment, notification)"
   D-05: hold TTL 300 seconds
   D-06: max 8 physical seat IDs per booking
   D-07: cancel >=120 minutes before start, none checked in, mock refund via Payment Service
