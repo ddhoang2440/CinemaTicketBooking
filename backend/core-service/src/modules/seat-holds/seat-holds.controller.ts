@@ -11,8 +11,8 @@ import { seatHoldsService } from './seat-holds.service.js';
 import type { SeatHoldConfirmationDto, SeatHoldDto } from './seat-holds.types.js';
 
 function requireOwnerRef(req: Request): string {
-  if (!req.auth?.ownerRef) {
-    throw new AppError(401, 'UNAUTHORIZED', 'Authentication or guest session is required.');
+  if (!req.auth || req.auth.type !== 'user') {
+    throw new AppError(401, 'UNAUTHORIZED', 'Customer authentication is required.');
   }
   return req.auth.ownerRef;
 }

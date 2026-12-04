@@ -573,7 +573,6 @@ paths:
           $ref: '#/components/responses/ValidationError'
       security:
       - bearerAuth: []
-      - guestSession: []
   /showtimes/{showtimeId}/state:
     patch:
       tags:
@@ -811,9 +810,8 @@ paths:
         Chỉ chuyển hold active, chưa hết hạn sang confirmed và gắn với booking `pending_payment`
         (hoặc đã `confirmed`) có cùng hold group. Không đồng nghĩa thanh toán thành công và không tạo ticket
         (ticket chỉ được tạo sau booking_seats theo BO-01). Gọi lặp lại với cùng booking là idempotent.
-        Xác thực qua `bearerAuth` hỗ trợ cả user access JWT (chủ hold) lẫn internal service JWT
-        (`aud: core-service`, `scope: core:holds:confirm`), hoặc qua `guestSession` (`X-Guest-Session`,
-        không fallback sang guest nếu header `Authorization` có mặt nhưng không hợp lệ).
+        Xác thực qua `bearerAuth` hỗ trợ cả user access JWT (chủ hold đã đăng nhập) lẫn internal service JWT
+        (`aud: core-service`, `scope: core:holds:confirm`). Không hỗ trợ guest session.
       parameters:
       - name: holdId
         in: path
@@ -832,7 +830,6 @@ paths:
                 bookingId: *id001
       security:
       - bearerAuth: []
-      - guestSession: []
       responses:
         '200':
           description: Confirmed
@@ -933,7 +930,7 @@ paths:
                   data:
                     $ref: '#/components/schemas/Booking'
         '200':
-          description: Idempotent replay of the same hold and Idempotency-Key; returns the existing booking; a guest gets a new guestAccessToken that replaces the previous one
+          description: Idempotent replay of the same hold and Idempotency-Key; returns the existing booking for the authenticated member.
           content:
             application/json:
               schema:
@@ -969,7 +966,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       security:
       - bearerAuth: []
-      - guestSession: []
   /payments:
     post:
       tags:
@@ -2154,7 +2150,6 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
-      - guestSession: []
       responses:
         '200':
           description: Success
@@ -2193,7 +2188,6 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
-      - guestSession: []
       responses:
         '204':
           description: Released
@@ -2222,7 +2216,7 @@ paths:
       tags:
       - Bookings
       operationId: myBookings
-      summary: Lịch sử booking Customer
+      summary: "[PLANNED] Lịch sử booking Customer"
       security:
       - bearerAuth: []
       responses:
@@ -2243,8 +2237,8 @@ paths:
     get:
       tags:
       - Bookings
-      operationId: lookupGuestBooking
-      summary: Tra cứu booking của khách bằng mã booking và X-Guest-Booking-Token (token không nằm trong URL)
+      operationId: lookupOwnedBooking
+      summary: Tra cứu booking của chính thành viên đã đăng nhập theo mã booking
       parameters:
       - name: code
         in: query
@@ -2254,7 +2248,7 @@ paths:
           minLength: 1
           maxLength: 32
       security:
-      - guestBooking: []
+      - bearerAuth: []
       responses:
         '200':
           description: Success
@@ -2267,8 +2261,10 @@ paths:
                     $ref: '#/components/schemas/Booking'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Unknown code, missing or wrong token, or a customer booking (identical response)
+          description: Unknown code or booking not owned by the authenticated member
           content:
             application/json:
               schema:
@@ -2278,7 +2274,7 @@ paths:
       tags:
       - Bookings
       operationId: getBooking
-      summary: Chi tiết booking theo owner hoặc guest access token
+      summary: "[PLANNED] Chi tiết booking theo thành viên sở hữu"
       parameters:
       - name: bookingId
         in: path
@@ -2286,7 +2282,6 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
-      - guestBooking: []
       responses:
         '200':
           description: Success
@@ -2312,7 +2307,6 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
-      - guestBooking: []
       responses:
         '200':
           description: Success
@@ -2365,7 +2359,7 @@ paths:
       tags:
       - Tickets
       operationId: getTicket
-      summary: Vé điện tử QR theo owner/guest token
+      summary: Vé điện tử QR theo thành viên sở hữu
       parameters:
       - name: ticketId
         in: path
@@ -2373,7 +2367,6 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
-      - guestBooking: []
       responses:
         '200':
           description: Success
@@ -2528,16 +2521,6 @@ components:
       in: cookie
       name: cinema_refresh
       description: HttpOnly; Secure; SameSite=Strict refresh-session cookie.
-    guestSession:
-      type: apiKey
-      in: header
-      name: X-Guest-Session
-      description: Opaque server-issued session token for guest seat hold creation; not the booking access token.
-    guestBooking:
-      type: apiKey
-      in: header
-      name: X-Guest-Booking-Token
-      description: Opaque token scoped to a booking; stored hashed server-side.
     paymentWebhookHmac:
       type: apiKey
       in: header
@@ -2886,9 +2869,6 @@ components:
         expiresAt:
           type: string
           format: date-time
-        guestAccessToken:
-          type: string
-          description: Returned once for guest booking, scoped to this booking; never logged
         tickets:
           type: array
           description: Present on lookup; issued only after payment is confirmed

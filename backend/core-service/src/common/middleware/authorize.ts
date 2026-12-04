@@ -4,6 +4,7 @@ import type { UserRole } from '@cinema/shared-types';
 import { env } from '../../config/env.js';
 import { AppError } from '../errors/AppError.js';
 import type { AuthenticatedUser } from '../types/index.js';
+import { assertCinemaScope, toAuthenticatedUser, verifyUserAccessToken } from './auth.js';
 
 const VALID_ROLES = new Set<UserRole>(['customer', 'staff', 'manager', 'admin']);
 
@@ -211,8 +212,30 @@ function extractBearerToken(req: Request): string {
 }
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
+  let token: string;
   try {
-    const token = extractBearerToken(req);
+    token = extractBearerToken(req);
+  } catch (err) {
+    next(err);
+    return;
+  }
+
+  // In DB-backed environments (production and PG17 integration tests), resolve user status,
+  // roles, and cinema assignments authoritatively from core.users + core.user_roles.
+  if (process.env.DATABASE_URL && process.env.DATABASE_URL.length > 0) {
+    void verifyUserAccessToken(token)
+      .then((userAuth) => {
+        req.auth = userAuth;
+        req.user = toAuthenticatedUser(userAuth);
+        next();
+      })
+      .catch((err: unknown) => {
+        next(err);
+      });
+    return;
+  }
+
+  try {
     const claims = verifyAccessToken(token);
     const user: AuthenticatedUser = {
       id: claims.sub,
@@ -292,6 +315,16 @@ export function scopeToCinema(getCinemaId: (req: Request) => string | undefined)
     const targetCinemaId = getCinemaId(req);
     if (!targetCinemaId) {
       next();
+      return;
+    }
+
+    if (req.auth?.type === 'user') {
+      try {
+        assertCinemaScope(req.auth, targetCinemaId, ['manager', 'admin']);
+        next();
+      } catch (err) {
+        next(err);
+      }
       return;
     }
 

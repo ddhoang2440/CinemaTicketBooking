@@ -392,7 +392,7 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
 
     const res = await request(app)
       .post('/api/v1/seat-holds')
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .set('Idempotency-Key', 'idem-hold-eight-seats-001')
       .send({
         showtimeId,
@@ -596,24 +596,23 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
 
     const createRes = await request(app)
       .post('/api/v1/seat-holds')
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user2Token}`)
       .set('Idempotency-Key', 'idem-release-flow-001')
       .send({ showtimeId, seatIds: [targetSeat] });
     expect(createRes.status).toBe(201);
     const holdId = createRes.body.data.id as string;
 
-    // Different user & different guest cannot read or release
+    // Different user cannot read or release, and guest headers are rejected (401)
     const otherUserGet = await request(app)
       .get(`/api/v1/seat-holds/${holdId}`)
       .set('Authorization', `Bearer ${user1Token}`);
     expect(otherUserGet.status).toBe(403);
     expect(otherUserGet.body.error.code).toBe('FORBIDDEN');
 
-    const otherGuestDelete = await request(app)
+    const guestDeleteRejected = await request(app)
       .delete(`/api/v1/seat-holds/${holdId}`)
       .set('X-Guest-Session', guest2Session);
-    expect(otherGuestDelete.status).toBe(403);
-    expect(otherGuestDelete.body.error.code).toBe('FORBIDDEN');
+    expect(guestDeleteRejected.status).toBe(401);
 
     const stillActive = await db('core.seat_hold_groups').where('id', holdId).first();
     expect(stillActive?.status).toBe('active');
@@ -621,14 +620,14 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     // Owner reads active hold
     const ownerGet = await request(app)
       .get(`/api/v1/seat-holds/${holdId}`)
-      .set('X-Guest-Session', guest1Session);
+      .set('Authorization', `Bearer ${user2Token}`);
     expect(ownerGet.status).toBe(200);
     expect(ownerGet.body.data.status).toBe('active');
 
     // Owner releases hold
     const deleteRes1 = await request(app)
       .delete(`/api/v1/seat-holds/${holdId}`)
-      .set('X-Guest-Session', guest1Session);
+      .set('Authorization', `Bearer ${user2Token}`);
     expect(deleteRes1.status).toBe(204);
 
     const releasedGroup1 = await db('core.seat_hold_groups').where('id', holdId).first();
@@ -638,7 +637,7 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     // Repeated release is idempotent (204) and preserves original released_at
     const deleteRes2 = await request(app)
       .delete(`/api/v1/seat-holds/${holdId}`)
-      .set('X-Guest-Session', guest1Session);
+      .set('Authorization', `Bearer ${user2Token}`);
     expect(deleteRes2.status).toBe(204);
 
     const releasedGroup2 = await db('core.seat_hold_groups').where('id', holdId).first();
@@ -905,7 +904,7 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
 
     const holdRes = await request(app)
       .post('/api/v1/seat-holds')
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .set('Idempotency-Key', 'idem-confirm-edges-001')
       .send({ showtimeId, seatIds: [seatId(16)] });
     expect(holdRes.status).toBe(201);
@@ -914,7 +913,7 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     // Missing booking -> 404
     const missingBookingRes = await request(app)
       .post(`/api/v1/seat-holds/${holdId}/confirm`)
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .send({ bookingId: randomUUID() });
     expect(missingBookingRes.status).toBe(404);
     expect(missingBookingRes.body.error.code).toBe('BOOKING_NOT_FOUND');
@@ -922,13 +921,13 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     // Cancelled booking -> 409 BOOKING_INVALID_STATE
     const cancelledBookingId = await createBookingFixture(db, {
       holdGroupId: holdId,
-      guestSessionToken: guest1Session,
+      userId: user1Id,
       status: 'cancelled',
       totalVnd: 90_000,
     });
     const cancelledBookingRes = await request(app)
       .post(`/api/v1/seat-holds/${holdId}/confirm`)
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .send({ bookingId: cancelledBookingId });
     expect(cancelledBookingRes.status).toBe(409);
     expect(cancelledBookingRes.body.error.code).toBe('BOOKING_INVALID_STATE');
@@ -936,23 +935,23 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     // Pending booking, but showtime cancelled -> 409 SHOWTIME_NOT_CONFIRMABLE
     const validBookingId = await createBookingFixture(db, {
       holdGroupId: holdId,
-      guestSessionToken: guest1Session,
+      userId: user1Id,
       status: 'pending_payment',
       totalVnd: 90_000,
     });
     await db('core.showtimes').where('id', showtimeId).update({ state: 'cancelled' });
     const cancelledShowtimeRes = await request(app)
       .post(`/api/v1/seat-holds/${holdId}/confirm`)
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .send({ bookingId: validBookingId });
     expect(cancelledShowtimeRes.status).toBe(409);
     expect(cancelledShowtimeRes.body.error.code).toBe('SHOWTIME_NOT_CONFIRMABLE');
 
-    // Restore showtime to on_sale -> guest owner confirms successfully (200)
+    // Restore showtime to on_sale -> member owner confirms successfully (200)
     await db('core.showtimes').where('id', showtimeId).update({ state: 'on_sale' });
     const ownerConfirmRes = await request(app)
       .post(`/api/v1/seat-holds/${holdId}/confirm`)
-      .set('X-Guest-Session', guest1Session)
+      .set('Authorization', `Bearer ${user1Token}`)
       .send({ bookingId: validBookingId });
     expect(ownerConfirmRes.status).toBe(200);
     expect(ownerConfirmRes.body.data.status).toBe('confirmed');
@@ -1287,26 +1286,26 @@ describe('SH-03 Atomic Seat Holding — PG17 Integration Tests', () => {
     expect(serviceMismatchRes.status).toBe(409);
     expect(serviceMismatchRes.body.error.code).toBe('HOLD_BOOKING_MISMATCH');
 
-    const guestHoldRes = await request(app)
+    const member2HoldRes = await request(app)
       .post('/api/v1/seat-holds')
-      .set('X-Guest-Session', guest1Session)
-      .set('Idempotency-Key', 'idem-owner-mismatch-guest-002')
+      .set('Authorization', `Bearer ${user2Token}`)
+      .set('Idempotency-Key', 'idem-owner-mismatch-member2-002')
       .send({ showtimeId, seatIds: [seatId(19)] });
-    expect(guestHoldRes.status).toBe(201);
-    const guestHoldId = guestHoldRes.body.data.id as string;
+    expect(member2HoldRes.status).toBe(201);
+    const member2HoldId = member2HoldRes.body.data.id as string;
 
-    const userBookingForGuestHold = await createBookingFixture(db, {
-      holdGroupId: guestHoldId,
+    const userBookingForMember2Hold = await createBookingFixture(db, {
+      holdGroupId: member2HoldId,
       userId: user1Id,
       totalVnd: 90_000,
     });
 
-    const guestMismatchRes = await request(app)
-      .post(`/api/v1/seat-holds/${guestHoldId}/confirm`)
-      .set('X-Guest-Session', guest1Session)
-      .send({ bookingId: userBookingForGuestHold });
-    expect(guestMismatchRes.status).toBe(409);
-    expect(guestMismatchRes.body.error.code).toBe('HOLD_BOOKING_MISMATCH');
+    const member2MismatchRes = await request(app)
+      .post(`/api/v1/seat-holds/${member2HoldId}/confirm`)
+      .set('Authorization', `Bearer ${user2Token}`)
+      .send({ bookingId: userBookingForMember2Hold });
+    expect(member2MismatchRes.status).toBe(409);
+    expect(member2MismatchRes.body.error.code).toBe('HOLD_BOOKING_MISMATCH');
 
     const activeAllocs = await db('core.seat_allocations').where('showtime_id', showtimeId);
     expect(activeAllocs).toHaveLength(0);

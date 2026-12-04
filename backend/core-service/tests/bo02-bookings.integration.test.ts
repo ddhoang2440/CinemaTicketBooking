@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type Express } from 'express';
+import type { Express } from 'express';
 import knexFactory from 'knex';
 import type { Knex } from 'knex';
 import pg from 'pg';
@@ -104,15 +104,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
     closeAppDb = closeDb;
     refund = vi.spyOn(paymentClient, 'refund');
 
-    // Stand-in for TV1's auth middleware: x-test-user marks the request as a logged-in customer.
-    const wrapper = express();
-    wrapper.use((req, _res, next) => {
-      const userId = req.header('x-test-user');
-      if (userId) req.user = { id: userId, role: 'customer' };
-      next();
-    });
-    wrapper.use(createApp());
-    app = wrapper;
+    app = createApp();
 
     const [movie] = await knex('core.movies')
       .insert({ title: 'BO-02 Movie', duration_min: 120, status: 'active' })
@@ -152,7 +144,13 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
   async function newUser(): Promise<string> {
     const [u] = await knex('core.users')
-      .insert({ email: `bo02_${hex()}@cinema.local`, password_hash: 'x', full_name: 'BO-02' })
+      .insert({
+        email: `bo02_${hex()}@cinema.local`,
+        password_hash: 'x',
+        full_name: 'BO-02',
+        status: 'active',
+        is_verified: true,
+      })
       .returning('id');
     return u.id as string;
   }
@@ -251,23 +249,28 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
   const contact = { fullName: 'Nguyễn Văn A', email: 'a@cinema.local' };
 
-  function postBooking(
+  async function postBooking(
     who: { session?: string; userId?: string },
     body: Record<string, unknown>,
     idempotencyKey: string | null = `idem-${hex(6)}`,
   ) {
     const req = request(app).post('/api/v1/bookings');
     if (who.session) req.set('X-Guest-Session', who.session);
-    if (who.userId) req.set('x-test-user', who.userId);
+    if (who.userId) {
+      const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
+      req.set('Authorization', `Bearer ${signAccessToken({ userId: who.userId, role: 'customer' })}`);
+    }
     if (idempotencyKey) req.set('Idempotency-Key', idempotencyKey);
     return req.send(body);
   }
 
   async function guestBooking(show: Show, seatIds: string[], extra: Record<string, unknown> = {}) {
-    const session = `sess-${hex(8)}`;
-    const holdGroupId = await newHold(show, `guest:${sha256(session)}`, seatIds);
-    const res = await postBooking({ session }, { holdGroupId, contact, ...extra });
-    return { res, holdGroupId, session };
+    const userId = await newUser();
+    const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
+    const token = signAccessToken({ userId, role: 'customer' });
+    const holdGroupId = await newHold(show, `user:${userId}`, seatIds);
+    const res = await postBooking({ userId }, { holdGroupId, contact, ...extra });
+    return { res, holdGroupId, userId, token };
   }
 
   function serviceToken(scope = 'booking:payment-result', aud = 'core-service'): string {
@@ -299,16 +302,15 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
     };
   }
 
-  /** Guest booking taken all the way to confirmed with tickets. */
+  /** Member booking taken all the way to confirmed with tickets. */
   async function confirmedBooking(show: Show, seatIds: string[]) {
-    const { res, session } = await guestBooking(show, seatIds);
+    const { res, userId, token } = await guestBooking(show, seatIds);
     expect(res.status).toBe(201);
     const bookingId = res.body.data.id as string;
-    const guestToken = res.body.data.guestAccessToken as string;
     const body = paid(res.body.data.totalVnd as number);
     const pay = await postPaymentResult(bookingId, body);
     expect(pay.status).toBe(200);
-    return { bookingId, guestToken, session, paymentId: body.paymentId, totalVnd: body.amountVnd };
+    return { bookingId, userId, token, guestToken: token, paymentId: body.paymentId, totalVnd: body.amountVnd };
   }
 
   const count = async (table: string, where: Record<string, unknown>): Promise<number> =>
@@ -317,19 +319,24 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
   // ---- POST /api/v1/bookings --------------------------------------------------------------
 
   describe('create booking', () => {
-    it('creates a pending guest booking, prices seats server-side, returns the token once', async () => {
+    it('creates a pending member booking, prices seats server-side, and rejects guest sessions', async () => {
       const show = await newShow();
-      const { res, holdGroupId } = await guestBooking(show, show.standard.slice(0, 2));
+      const guestSession = `sess-${hex(8)}`;
+      const guestHoldId = await newHold(show, `guest:${sha256(guestSession)}`, show.standard.slice(0, 1));
+      const rejectedGuest = await postBooking({ session: guestSession }, { holdGroupId: guestHoldId, contact });
+      expect(rejectedGuest.status).toBe(401);
+
+      const { res, holdGroupId, userId } = await guestBooking(show, show.standard.slice(1, 3));
 
       expect(res.status).toBe(201);
       expect(res.body.data).toMatchObject({ status: 'pending_payment', totalVnd: 200000 });
       expect(res.body.data.bookingCode).toMatch(/^[A-Z2-9]{10}$/);
-      expect(res.body.data.guestAccessToken).toEqual(expect.any(String));
+      expect(res.body.data.guestAccessToken).toBeUndefined();
       expect(res.body.meta.requestId).toEqual(expect.any(String));
 
       const row = await knex('core.bookings').where({ id: res.body.data.id }).first();
-      expect(row.guest_token_hash).toBe(sha256(res.body.data.guestAccessToken));
-      expect(row.user_id).toBeNull();
+      expect(row.guest_token_hash).toBeNull();
+      expect(row.user_id).toBe(userId);
       expect(row.hold_group_id).toBe(holdGroupId);
       expect(await count('core.booking_seats', { booking_id: row.id })).toBe(2);
       expect(await count('core.tickets', { booking_id: row.id })).toBe(0);
@@ -348,43 +355,35 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       expect(row.guest_token_hash).toBeNull();
     });
 
-    it('returns the same booking with a fresh guest token on an idempotent replay', async () => {
+    it('returns the same booking on an idempotent replay for the authenticated member', async () => {
       const show = await newShow();
-      const session = `sess-${hex(8)}`;
-      const holdGroupId = await newHold(
-        show,
-        `guest:${sha256(session)}`,
-        show.standard.slice(0, 1),
-      );
+      const userId = await newUser();
+      const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
+      const token = signAccessToken({ userId, role: 'customer' });
+      const holdGroupId = await newHold(show, `user:${userId}`, show.standard.slice(0, 1));
       const body = { holdGroupId, contact };
 
-      const first = await postBooking({ session }, body, 'idem-replay-1');
-      const second = await postBooking({ session }, body, 'idem-replay-1');
+      const first = await postBooking({ userId }, body, 'idem-replay-1');
+      const second = await postBooking({ userId }, body, 'idem-replay-1');
 
       expect(first.status).toBe(201);
       expect(second.status).toBe(200);
       expect(second.body.data.id).toBe(first.body.data.id);
       expect(await count('core.bookings', { hold_group_id: holdGroupId })).toBe(1);
-      // A guest who lost the 201 response keeps access; the first token is replaced.
-      const lookup = (token: string) =>
-        request(app)
-          .get('/api/v1/bookings/lookup')
-          .query({ code: first.body.data.bookingCode })
-          .set('X-Guest-Booking-Token', token);
-      expect((await lookup(second.body.data.guestAccessToken as string)).status).toBe(200);
-      expect((await lookup(first.body.data.guestAccessToken as string)).status).toBe(404);
+
+      const lookup = await request(app)
+        .get('/api/v1/bookings/lookup')
+        .query({ code: first.body.data.bookingCode })
+        .set('Authorization', `Bearer ${token}`);
+      expect(lookup.status).toBe(200);
     });
 
     it('rejects a second booking for the same hold under a different key', async () => {
       const show = await newShow();
-      const session = `sess-${hex(8)}`;
-      const holdGroupId = await newHold(
-        show,
-        `guest:${sha256(session)}`,
-        show.standard.slice(0, 1),
-      );
-      await postBooking({ session }, { holdGroupId, contact }, 'idem-first-key');
-      const res = await postBooking({ session }, { holdGroupId, contact }, 'idem-other-key');
+      const userId = await newUser();
+      const holdGroupId = await newHold(show, `user:${userId}`, show.standard.slice(0, 1));
+      await postBooking({ userId }, { holdGroupId, contact }, 'idem-first-key');
+      const res = await postBooking({ userId }, { holdGroupId, contact }, 'idem-other-key');
 
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('BOOKING_ALREADY_EXISTS');
@@ -438,16 +437,12 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
     it('requires a valid Idempotency-Key', async () => {
       const show = await newShow();
-      const session = `sess-${hex(8)}`;
-      const holdGroupId = await newHold(
-        show,
-        `guest:${sha256(session)}`,
-        show.standard.slice(0, 1),
-      );
+      const userId = await newUser();
+      const holdGroupId = await newHold(show, `user:${userId}`, show.standard.slice(0, 1));
 
-      const missing = await postBooking({ session }, { holdGroupId, contact }, null);
+      const missing = await postBooking({ userId }, { holdGroupId, contact }, null);
       expect(missing.status).toBe(400);
-      const short = await postBooking({ session }, { holdGroupId, contact }, 'short');
+      const short = await postBooking({ userId }, { holdGroupId, contact }, 'short');
       expect(short.status).toBe(400);
     });
 
@@ -474,14 +469,14 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
     it('rejects an expired hold with 410', async () => {
       const show = await newShow();
-      const session = `sess-${hex(8)}`;
+      const userId = await newUser();
       const holdGroupId = await newHold(
         show,
-        `guest:${sha256(session)}`,
+        `user:${userId}`,
         show.standard.slice(0, 1),
         '-1 second',
       );
-      const res = await postBooking({ session }, { holdGroupId, contact });
+      const res = await postBooking({ userId }, { holdGroupId, contact });
       expect(res.status).toBe(410);
       expect(res.body.error.code).toBe('HOLD_EXPIRED');
     });
@@ -495,7 +490,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       const otherCustomer = await postBooking({ userId: await newUser() }, body);
       expect(otherCustomer.status).toBe(404);
       const guest = await postBooking({ session: 'someone-else' }, body);
-      expect(guest.status).toBe(404);
+      expect(guest.status).toBe(401);
       const anonymous = await postBooking({}, body);
       expect(anonymous.status).toBe(401);
       expect(await count('core.bookings', { hold_group_id: holdGroupId })).toBe(0);
@@ -522,13 +517,13 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
   // ---- GET /api/v1/bookings/lookup --------------------------------------------------------
 
   describe('guest lookup', () => {
-    it('finds a guest booking by code and token header', async () => {
+    it('finds an owned booking by code for the authenticated member', async () => {
       const show = await newShow();
-      const { res } = await guestBooking(show, show.standard.slice(0, 1));
+      const { res, token } = await guestBooking(show, show.standard.slice(0, 1));
       const lookup = await request(app)
         .get('/api/v1/bookings/lookup')
         .query({ code: res.body.data.bookingCode })
-        .set('X-Guest-Booking-Token', res.body.data.guestAccessToken);
+        .set('Authorization', `Bearer ${token}`);
 
       expect(lookup.status).toBe(200);
       expect(lookup.body.data).toMatchObject({
@@ -541,39 +536,36 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       expect(lookup.body.data.guestAccessToken).toBeUndefined();
     });
 
-    it('answers 404 for a wrong token, missing token and unknown code', async () => {
+    it('rejects anonymous or guest-token lookup with 401 and returns 404 for another user or unknown code', async () => {
       const show = await newShow();
       const { res } = await guestBooking(show, show.standard.slice(0, 1));
       const code = res.body.data.bookingCode as string;
-      const lookup = (query: string, token?: string) => {
-        const req = request(app).get('/api/v1/bookings/lookup').query({ code: query });
-        return token ? req.set('X-Guest-Booking-Token', token) : req;
-      };
 
-      const results = [
-        await lookup(code, 'wrong-token'),
-        await lookup(code),
-        await lookup('NOSUCHCODE', res.body.data.guestAccessToken),
-      ];
-      for (const r of results) {
-        expect(r.status).toBe(404);
-        expect(r.body.error.code).toBe('BOOKING_NOT_FOUND');
-      }
-      expect(results[0]?.body.error).toEqual(results[2]?.body.error);
-    });
+      expect((await request(app).get('/api/v1/bookings/lookup').query({ code })).status).toBe(401);
+      expect(
+        (
+          await request(app)
+            .get('/api/v1/bookings/lookup')
+            .query({ code })
+            .set('X-Guest-Booking-Token', 'any-token')
+        ).status,
+      ).toBe(401);
 
-    it('answers 404 for a customer booking', async () => {
-      const show = await newShow();
-      const userId = await newUser();
-      const holdGroupId = await newHold(show, `user:${userId}`, show.standard.slice(0, 1));
-      const created = await postBooking({ userId }, { holdGroupId, contact });
-      const lookup = await request(app)
+      const otherUser = await newUser();
+      const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
+      const otherToken = signAccessToken({ userId: otherUser, role: 'customer' });
+
+      const otherLookup = await request(app)
         .get('/api/v1/bookings/lookup')
-        .query({ code: created.body.data.bookingCode })
-        .set('X-Guest-Booking-Token', 'any-token');
-
-      expect(lookup.status).toBe(404);
-      expect(lookup.body.error.code).toBe('BOOKING_NOT_FOUND');
+        .query({ code })
+        .set('Authorization', `Bearer ${otherToken}`);
+      const unknownLookup = await request(app)
+        .get('/api/v1/bookings/lookup')
+        .query({ code: 'NOSUCHCODE' })
+        .set('Authorization', `Bearer ${otherToken}`);
+      expect(otherLookup.status).toBe(404);
+      expect(unknownLookup.status).toBe(404);
+      expect(otherLookup.body.error).toEqual(unknownLookup.body.error);
     });
 
     it('lists the tickets of a confirmed booking', async () => {
@@ -583,7 +575,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       const lookup = await request(app)
         .get('/api/v1/bookings/lookup')
         .query({ code: booking.booking_code })
-        .set('X-Guest-Booking-Token', confirmed.guestToken);
+        .set('Authorization', `Bearer ${confirmed.token}`);
 
       expect(lookup.status).toBe(200);
       expect(lookup.body.data.status).toBe('confirmed');
@@ -601,13 +593,13 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
   describe('payment result', () => {
     it('issues no ticket and no QR before payment is confirmed', async () => {
       const show = await newShow();
-      const { res } = await guestBooking(show, show.standard.slice(0, 2));
+      const { res, token } = await guestBooking(show, show.standard.slice(0, 2));
 
       expect(await count('core.tickets', { booking_id: res.body.data.id })).toBe(0);
       expect(await count('core.seat_allocations', { booking_id: res.body.data.id })).toBe(0);
       const ticket = await request(app)
         .get(`/api/v1/tickets/${randomUUID()}`)
-        .set('X-Guest-Booking-Token', res.body.data.guestAccessToken);
+        .set('Authorization', `Bearer ${token}`);
       expect(ticket.status).toBe(404);
     });
 
@@ -751,14 +743,14 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
   // ---- GET /api/v1/tickets/:ticketId ------------------------------------------------------
 
   describe('ticket', () => {
-    it('returns the re-derived QR code to the guest token holder and stores only its hash', async () => {
+    it('returns the re-derived QR code to the authenticated member owner and stores only its hash', async () => {
       const show = await newShow();
       const confirmed = await confirmedBooking(show, show.standard.slice(0, 1));
       const row = await knex('core.tickets').where({ booking_id: confirmed.bookingId }).first();
 
       const res = await request(app)
         .get(`/api/v1/tickets/${row.id}`)
-        .set('X-Guest-Booking-Token', confirmed.guestToken);
+        .set('Authorization', `Bearer ${confirmed.token}`);
 
       const expectedQr = createHmac('sha256', QR_TOKEN_SECRET).update(row.id).digest('base64url');
       expect(res.status).toBe(200);
@@ -777,29 +769,33 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
     it('returns the ticket to the owning customer only', async () => {
       const show = await newShow();
       const userId = await newUser();
+      const otherUserId = await newUser();
+      const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
       const holdGroupId = await newHold(show, `user:${userId}`, show.standard.slice(0, 1));
       const created = await postBooking({ userId }, { holdGroupId, contact });
       await postPaymentResult(created.body.data.id, paid(created.body.data.totalVnd as number));
       const row = await knex('core.tickets').where({ booking_id: created.body.data.id }).first();
 
-      const own = await request(app).get(`/api/v1/tickets/${row.id}`).set('x-test-user', userId);
+      const own = await request(app)
+        .get(`/api/v1/tickets/${row.id}`)
+        .set('Authorization', `Bearer ${signAccessToken({ userId, role: 'customer' })}`);
       expect(own.status).toBe(200);
       const other = await request(app)
         .get(`/api/v1/tickets/${row.id}`)
-        .set('x-test-user', await newUser());
+        .set('Authorization', `Bearer ${signAccessToken({ userId: otherUserId, role: 'customer' })}`);
       expect(other.status).toBe(404);
     });
 
-    it('answers 404 for a missing or wrong guest token', async () => {
+    it('answers 401 for anonymous or guest-token ticket requests', async () => {
       const show = await newShow();
       const confirmed = await confirmedBooking(show, show.standard.slice(0, 1));
       const row = await knex('core.tickets').where({ booking_id: confirmed.bookingId }).first();
 
-      expect((await request(app).get(`/api/v1/tickets/${row.id}`)).status).toBe(404);
+      expect((await request(app).get(`/api/v1/tickets/${row.id}`)).status).toBe(401);
       expect(
         (await request(app).get(`/api/v1/tickets/${row.id}`).set('X-Guest-Booking-Token', 'nope'))
           .status,
-      ).toBe(404);
+      ).toBe(401);
     });
 
     it('answers 404 once the booking is no longer confirmed', async () => {
@@ -812,7 +808,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
       const res = await request(app)
         .get(`/api/v1/tickets/${row.id}`)
-        .set('X-Guest-Booking-Token', confirmed.guestToken);
+        .set('Authorization', `Bearer ${confirmed.token}`);
       expect(res.status).toBe(404);
     });
   });
@@ -822,7 +818,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
   describe('cancel', () => {
     const cancel = (bookingId: string, token?: string) => {
       const req = request(app).post(`/api/v1/bookings/${bookingId}/cancel`);
-      return token ? req.set('X-Guest-Booking-Token', token) : req;
+      return token ? req.set('Authorization', `Bearer ${token}`) : req;
     };
 
     it('refuses 119 minutes 59 seconds before the showtime and does not refund', async () => {
@@ -884,13 +880,14 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       await postPaymentResult(created.body.data.id, paid(created.body.data.totalVnd as number));
       refund.mockResolvedValue(undefined);
 
+      const { signAccessToken } = await import('../src/common/utils/jwt.util.js');
       const stranger = await request(app)
         .post(`/api/v1/bookings/${created.body.data.id}/cancel`)
-        .set('x-test-user', await newUser());
+        .set('Authorization', `Bearer ${signAccessToken({ userId: await newUser(), role: 'customer' })}`);
       expect(stranger.status).toBe(404);
       const own = await request(app)
         .post(`/api/v1/bookings/${created.body.data.id}/cancel`)
-        .set('x-test-user', userId);
+        .set('Authorization', `Bearer ${signAccessToken({ userId, role: 'customer' })}`);
       expect(own.status).toBe(200);
       expect(own.body.data.status).toBe('cancelled');
     });
@@ -942,12 +939,18 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       expect(refund).toHaveBeenCalledTimes(2);
     });
 
-    it('answers 404 for a wrong or missing guest token and does not refund', async () => {
+    it('answers 401 for anonymous or guest-token cancel requests and does not refund', async () => {
       const show = await newShow({ startsIn: '3 hours' });
       const confirmed = await confirmedBooking(show, show.standard.slice(0, 1));
 
-      expect((await cancel(confirmed.bookingId, 'wrong-token')).status).toBe(404);
-      expect((await cancel(confirmed.bookingId)).status).toBe(404);
+      expect(
+        (
+          await request(app)
+            .post(`/api/v1/bookings/${confirmed.bookingId}/cancel`)
+            .set('X-Guest-Booking-Token', 'wrong-token')
+        ).status,
+      ).toBe(401);
+      expect((await cancel(confirmed.bookingId)).status).toBe(401);
       expect(refund).not.toHaveBeenCalled();
       const booking = await knex('core.bookings').where({ id: confirmed.bookingId }).first();
       expect(booking.status).toBe('confirmed');
@@ -955,8 +958,8 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
     it('refuses a booking that is not confirmed', async () => {
       const show = await newShow({ startsIn: '3 hours' });
-      const { res } = await guestBooking(show, show.standard.slice(0, 1));
-      const cancelled = await cancel(res.body.data.id, res.body.data.guestAccessToken);
+      const { res, token } = await guestBooking(show, show.standard.slice(0, 1));
+      const cancelled = await cancel(res.body.data.id, token);
       expect(cancelled.status).toBe(409);
       expect(cancelled.body.error.code).toBe('BOOKING_NOT_CANCELLABLE');
     });

@@ -30,11 +30,6 @@ function newBookingCode(): string {
   return Array.from(randomBytes(10), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
-/** A guest's only credential (D-08): returned once, only its SHA-256 is stored. */
-function newGuestToken(): string {
-  return randomBytes(32).toString('base64url');
-}
-
 function toView(row: repo.BookingRow): BookingView {
   return {
     id: row.id,
@@ -61,11 +56,7 @@ export async function createBooking(args: {
 
     const existing = await repo.findByIdempotencyKey(trx, hold.id, idempotencyKey);
     if (existing) {
-      if (existing.user_id) return { booking: toView(existing), created: false };
-      // The caller proved hold ownership, so a retried guest request gets a fresh token.
-      const guestAccessToken = newGuestToken();
-      await repo.setGuestTokenHash(trx, existing.id, sha256Hex(guestAccessToken));
-      return { booking: { ...toView(existing), guestAccessToken }, created: false };
+      return { booking: toView(existing), created: false };
     }
 
     if (!hold.is_live) throw new AppError(410, 'HOLD_EXPIRED', 'Seat hold has expired');
@@ -129,11 +120,13 @@ export async function createBooking(args: {
       seatRows.reduce((sum, s) => sum + s.unit_price_vnd, 0) +
       concessionRows.reduce((sum, c) => sum + c.unit_price_vnd * c.quantity, 0);
 
-    const guestToken = userId ? undefined : newGuestToken();
+    if (!userId) {
+      throw new AppError(401, 'UNAUTHORIZED', 'Customer authentication is required');
+    }
     const booking = await repo.insertBooking(trx, {
       booking_code: newBookingCode(),
-      user_id: userId ?? null,
-      guest_token_hash: guestToken ? sha256Hex(guestToken) : null,
+      user_id: userId,
+      guest_token_hash: null,
       contact_name: input.contact.fullName,
       contact_email: input.contact.email,
       contact_phone: input.contact.phone ?? null,
@@ -152,17 +145,18 @@ export async function createBooking(args: {
     );
 
     return {
-      booking: { ...toView(booking), ...(guestToken ? { guestAccessToken: guestToken } : {}) },
+      booking: toView(booking),
       created: true,
     };
   });
 }
 
-export async function lookupGuestBooking(code: string, guestToken?: string): Promise<BookingView> {
+export async function lookupOwnedBooking(
+  code: string,
+  access: BookingAccess,
+): Promise<BookingView> {
   const db = getDb();
-  const booking = guestToken
-    ? await repo.findBookingByCode(db, code.toUpperCase(), sha256Hex(guestToken))
-    : undefined;
+  const booking = await repo.findOwnedBookingByCode(db, code.toUpperCase(), access);
   if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
   const tickets = await repo.listTickets(db, booking.id);
   return {

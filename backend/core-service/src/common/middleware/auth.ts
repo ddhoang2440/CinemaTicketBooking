@@ -101,7 +101,7 @@ function verifyAudience(audClaim: unknown, expectedAudience: string): boolean {
   return false;
 }
 
-async function verifyUserAccessToken(token: string): Promise<UserAuthContext> {
+export async function verifyUserAccessToken(token: string): Promise<UserAuthContext> {
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) {
     throw new AppError(401, 'UNAUTHORIZED', 'Authentication secret is not configured.');
   }
@@ -251,7 +251,7 @@ function parseGuestSession(req: Request): GuestAuthContext | null {
   };
 }
 
-function toAuthenticatedUser(auth: UserAuthContext) {
+export function toAuthenticatedUser(auth: UserAuthContext) {
   return {
     id: auth.userId,
     email: auth.email,

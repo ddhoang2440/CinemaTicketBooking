@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAuth } from '../../common/middleware/auth.js';
 import { requireServiceAuth } from '../../common/middleware/serviceAuth.js';
 import {
   cancelBooking,
@@ -9,9 +10,9 @@ import {
 
 export const bookingsRouter = Router();
 
-bookingsRouter.post('/', createBooking);
-bookingsRouter.get('/lookup', lookupBooking);
-bookingsRouter.post('/:bookingId/cancel', cancelBooking);
+bookingsRouter.post('/', requireAuth, createBooking);
+bookingsRouter.get('/lookup', requireAuth, lookupBooking);
+bookingsRouter.post('/:bookingId/cancel', requireAuth, cancelBooking);
 
 export const internalBookingsRouter = Router();
 

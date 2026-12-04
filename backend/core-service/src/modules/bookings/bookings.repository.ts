@@ -139,6 +139,16 @@ export function findBookingByCode(
     .first();
 }
 
+export function findOwnedBookingByCode(
+  trx: Knex,
+  code: string,
+  access: BookingAccess,
+): Promise<BookingRow | undefined> {
+  return ownedBy(trx('core.bookings as b').where('b.booking_code', code), access)
+    .select('b.*')
+    .first();
+}
+
 export function listTickets(trx: Knex, bookingId: string, lock = false): Promise<TicketRow[]> {
   const query = trx('core.tickets')
     .where({ booking_id: bookingId })

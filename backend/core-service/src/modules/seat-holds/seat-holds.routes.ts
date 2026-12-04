@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { AppError } from '../../common/errors/AppError.js';
-import { requireActorOrGuest, requireServiceAuth } from '../../common/middleware/auth.js';
+import { requireAuth, requireServiceAuth } from '../../common/middleware/auth.js';
 import { validateBody, validateParams } from '../../common/validators/index.js';
 import {
   confirmSeatHoldHandler,
@@ -27,13 +27,13 @@ function requireIdempotencyKey(req: Request, _res: Response, next: NextFunction)
 }
 
 /**
- * Accepts EITHER a valid service JWT with 'core:holds:confirm' scope OR a valid
- * customer/guest actor. Fails closed (401/403) on invalid or unauthorized credentials
- * and never falls back to X-Guest-Session when an Authorization header is present.
+ * Accepts EITHER a valid service JWT with 'core:holds:confirm' scope OR an
+ * authenticated member. Fails closed (401/403) on invalid or unauthorized credentials
+ * and never falls back to guest headers.
  */
-function requireServiceOrActorOrGuest(req: Request, res: Response, next: NextFunction): void {
+function requireServiceOrAuth(req: Request, res: Response, next: NextFunction): void {
   if (req.headers.authorization === undefined) {
-    void requireActorOrGuest(req, res, next);
+    void requireAuth(req, res, next);
     return;
   }
 
@@ -48,7 +48,7 @@ function requireServiceOrActorOrGuest(req: Request, res: Response, next: NextFun
       return;
     }
 
-    void requireActorOrGuest(req, res, next);
+    void requireAuth(req, res, next);
   });
 }
 
@@ -56,7 +56,7 @@ export const seatHoldsRouter = Router();
 
 seatHoldsRouter.post(
   '/',
-  requireActorOrGuest,
+  requireAuth,
   requireIdempotencyKey,
   validateBody(createSeatHoldBodySchema, 422),
   createSeatHoldHandler,
@@ -64,14 +64,14 @@ seatHoldsRouter.post(
 
 seatHoldsRouter.get(
   '/:holdId',
-  requireActorOrGuest,
+  requireAuth,
   validateParams(holdIdParamSchema, 422),
   getSeatHoldHandler,
 );
 
 seatHoldsRouter.post(
   '/:holdId/confirm',
-  requireServiceOrActorOrGuest,
+  requireServiceOrAuth,
   validateParams(holdIdParamSchema, 422),
   validateBody(confirmSeatHoldBodySchema, 422),
   confirmSeatHoldHandler,
@@ -79,7 +79,7 @@ seatHoldsRouter.post(
 
 seatHoldsRouter.delete(
   '/:holdId',
-  requireActorOrGuest,
+  requireAuth,
   validateParams(holdIdParamSchema, 422),
   releaseSeatHoldHandler,
 );

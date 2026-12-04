@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import knex, { type Knex } from 'knex';
 import { Client } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { signServiceJwt } from '@cinema/shared-utils';
 import { ROLE_IDS } from '../db/seeds/00_roles.js';
 import { AUDITORIUM_IDS, CINEMA_IDS } from '../db/seeds/01_catalog.js';
 import { createApp } from '../src/app.js';
 import { hashPassword } from '../src/common/utils/hash.util.js';
 import { signAccessToken, signServiceToken } from '../src/common/utils/jwt.util.js';
 import { closeDb, getDb } from '../src/config/database.js';
+import { env } from '../src/config/env.js';
+import { paymentClient } from '../src/modules/bookings/payment.client.js';
 import {
   initCinemaSchemasAndExtensions,
   startDisposablePg17,
@@ -305,8 +308,129 @@ describe('Canonical Auth Cross-Module Integration (Real Login -> TV1/TV2/TV3 End
     }
   });
 
-  it('8. Role changes and suspended accounts are enforced immediately by authoritative DB policy', async () => {
+  it('7b. Complete Real-JWT Customer Journey: Login -> Browse Showtimes/Seats -> Hold -> Booking -> Payment -> Ticket -> Cancel + Guest Rejection', async () => {
+    vi.spyOn(paymentClient, 'refund').mockResolvedValueOnce(undefined);
+
+    // Browse showtime & seat availability
+    const showtimesRes = await request(app).get('/api/v1/showtimes').query({ cinemaId: CINEMA_IDS.hcm_q1 });
+    expect(showtimesRes.status).toBe(200);
+    const seatsRes = await request(app).get(`/api/v1/showtimes/${seededShowtimeId}/seats`);
+    expect(seatsRes.status).toBe(200);
+
+    // Anonymous and guest headers must be rejected (401) on member-only endpoints
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/seat-holds')
+          .set('X-Guest-Session', 'guest-session-blocked-001')
+          .set('Idempotency-Key', `guest-hold-${randomUUID()}`)
+          .send({ showtimeId: seededShowtimeId, seatIds: [seededSeatId] })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/bookings')
+          .set('X-Guest-Session', 'guest-session-blocked-001')
+          .set('Idempotency-Key', `guest-bk-${randomUUID()}`)
+          .send({
+            holdGroupId: randomUUID(),
+            contact: { fullName: 'Guest Blocked', email: 'guest@cinema.test' },
+          })
+      ).status,
+    ).toBe(401);
+
+    // Member creates hold with real login Bearer token
+    const holdRes = await request(app)
+      .post('/api/v1/seat-holds')
+      .set('Authorization', `Bearer ${customerLoginToken}`)
+      .set('Idempotency-Key', `journey-hold-${randomUUID()}`)
+      .send({ showtimeId: seededShowtimeId, seatIds: [seededSeatId] });
+    expect(holdRes.status).toBe(201);
+    const holdGroupId = holdRes.body.data.id as string;
+
+    // Member creates booking with real login Bearer token
+    const bookingRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerLoginToken}`)
+      .set('Idempotency-Key', `journey-bk-${randomUUID()}`)
+      .send({
+        holdGroupId,
+        contact: { fullName: 'Cross Customer', email: customerEmail },
+      });
+    expect(bookingRes.status).toBe(201);
+    const bookingId = bookingRes.body.data.id as string;
+    const totalVnd = bookingRes.body.data.totalVnd as number;
+
+    // Simulated payment result via internal service JWT confirms booking & issues ticket
+    const payToken = signServiceJwt({
+      sub: 'payment-service',
+      aud: 'core-service',
+      scope: ['booking:payment-result'],
+      secret: env.SERVICE_JWT_SECRET,
+    });
+    const payRes = await request(app)
+      .post(`/internal/bookings/${bookingId}/payment-result`)
+      .set('Authorization', `Bearer ${payToken}`)
+      .send({
+        paymentId: randomUUID(),
+        eventId: `evt_${randomUUID().slice(0, 8)}`,
+        status: 'succeeded',
+        amountVnd: totalVnd,
+        idempotencyKey: `pay-${randomUUID()}`,
+      });
+    expect(payRes.status).toBe(200);
+    expect(payRes.body.data.status).toBe('confirmed');
+
+    // Lookup booking & retrieve QR ticket with real login Bearer token
+    const lookupRes = await request(app)
+      .get('/api/v1/bookings/lookup')
+      .query({ code: bookingRes.body.data.bookingCode })
+      .set('Authorization', `Bearer ${customerLoginToken}`);
+    expect(lookupRes.status).toBe(200);
+    const ticketId = lookupRes.body.data.tickets[0].id as string;
+
+    const ticketRes = await request(app)
+      .get(`/api/v1/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${customerLoginToken}`);
+    expect(ticketRes.status).toBe(200);
+    expect(ticketRes.body.data.qrCode).toEqual(expect.any(String));
+
+    // Another customer (staffQ1 acting as user) cannot access ticket or cancel booking
+    const otherTicketRes = await request(app)
+      .get(`/api/v1/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${staffQ1LoginToken}`);
+    expect(otherTicketRes.status).toBe(404);
+    const otherCancelRes = await request(app)
+      .post(`/api/v1/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${staffQ1LoginToken}`);
+    expect(otherCancelRes.status).toBe(404);
+
+    // Owner cancels eligible booking (>= 120 mins before showtime)
+    const cancelRes = await request(app)
+      .post(`/api/v1/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${customerLoginToken}`);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.data.status).toBe('cancelled');
+  });
+
+  it('8. Role changes and disabled accounts are enforced immediately by authoritative DB policy (TV2 & TV3)', async () => {
     const db = getDb();
+
+    // Downgrade admin -> customer in DB while adminLoginToken is still valid -> TV2 authorize() must return 403
+    await db('core.users').where({ id: adminId }).update({ role_id: ROLE_IDS.customer });
+    await db('core.user_roles').where({ user_id: adminId }).update({ role_id: ROLE_IDS.customer, cinema_id: null });
+
+    const downgradedAdminRes = await request(app)
+      .post('/api/v1/movies')
+      .set('Authorization', `Bearer ${adminLoginToken}`)
+      .send({
+        title: 'Revoked Admin Movie',
+        durationMin: 100,
+        ageRating: 'P',
+        status: 'now_showing',
+      });
+    expect(downgradedAdminRes.status).toBe(403);
 
     // Downgrade staffQ1 -> customer in DB while staffQ1LoginToken is still valid
     await db('core.users').where({ id: staffQ1Id }).update({ role_id: ROLE_IDS.customer });

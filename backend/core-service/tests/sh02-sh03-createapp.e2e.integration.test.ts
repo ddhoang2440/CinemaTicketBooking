@@ -440,21 +440,31 @@ describe('SH-02 & SH-03 End-to-End createApp() Verification (PG17)', () => {
       seatsAfterReleaseRes.body.data.find((s: { id: string }) => s.id === standardSeat1)?.status,
     ).toBe('available');
 
-    // 14. Guest hold + fail-closed service JWT + guest confirm
-    const guestHoldRes = await request(app)
+    // 14. Guest session is rejected (member-only policy), while authenticated hold + fail-closed service JWT + member confirm work
+    const rejectedGuestHoldRes = await request(app)
       .post('/api/v1/seat-holds')
       .set('X-Guest-Session', guestSession)
-      .set('Idempotency-Key', 'createapp-e2e-guest-key-002')
+      .set('Idempotency-Key', 'createapp-e2e-guest-rejected-001')
       .send({
         showtimeId,
         seatIds: [coupleSeat21, coupleSeat22],
       });
-    expect(guestHoldRes.status).toBe(201);
-    const guestHoldId = guestHoldRes.body.data.id as string;
+    expect(rejectedGuestHoldRes.status).toBe(401);
 
-    const guestBookingId = await createBookingFixture(db, {
-      holdGroupId: guestHoldId,
-      guestSessionToken: guestSession,
+    const memberHoldRes = await request(app)
+      .post('/api/v1/seat-holds')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .set('Idempotency-Key', 'createapp-e2e-member-key-002')
+      .send({
+        showtimeId,
+        seatIds: [coupleSeat21, coupleSeat22],
+      });
+    expect(memberHoldRes.status).toBe(201);
+    const memberHoldId = memberHoldRes.body.data.id as string;
+
+    const memberBookingId = await createBookingFixture(db, {
+      holdGroupId: memberHoldId,
+      userId: customer1UserId,
       totalVnd: 260_000,
     });
 
@@ -468,21 +478,21 @@ describe('SH-02 & SH-03 End-to-End createApp() Verification (PG17)', () => {
     });
 
     const failClosedConfirm = await request(app)
-      .post(`/api/v1/seat-holds/${guestHoldId}/confirm`)
+      .post(`/api/v1/seat-holds/${memberHoldId}/confirm`)
       .set('Authorization', `Bearer ${wrongScopeServiceToken}`)
       .set('X-Guest-Session', guestSession)
-      .send({ bookingId: guestBookingId });
+      .send({ bookingId: memberBookingId });
     expect(failClosedConfirm.status).toBe(403);
     expect(failClosedConfirm.body.error.code).toBe('FORBIDDEN');
 
-    const guestConfirmRes = await request(app)
-      .post(`/api/v1/seat-holds/${guestHoldId}/confirm`)
-      .set('X-Guest-Session', guestSession)
-      .send({ bookingId: guestBookingId });
-    expect(guestConfirmRes.status).toBe(200);
-    expect(guestConfirmRes.body.data).toMatchObject({
-      id: guestHoldId,
-      bookingId: guestBookingId,
+    const memberConfirmRes = await request(app)
+      .post(`/api/v1/seat-holds/${memberHoldId}/confirm`)
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({ bookingId: memberBookingId });
+    expect(memberConfirmRes.status).toBe(200);
+    expect(memberConfirmRes.body.data).toMatchObject({
+      id: memberHoldId,
+      bookingId: memberBookingId,
       status: 'confirmed',
       totalVnd: 260_000,
     });
@@ -531,7 +541,7 @@ describe('SH-02 & SH-03 End-to-End createApp() Verification (PG17)', () => {
 
     // Verify BO-01 boundary: seat_allocations created, zero tickets inserted
     const allocations = await db('core.seat_allocations')
-      .whereIn('booking_id', [guestBookingId, userBookingId2])
+      .whereIn('booking_id', [memberBookingId, userBookingId2])
       .andWhere('status', 'active');
     expect(allocations).toHaveLength(3);
 
