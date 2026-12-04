@@ -1,7 +1,11 @@
 import { AppError } from '../../common/errors/AppError.js';
 import { assertCinemaScope, type AuthContext } from '../../common/middleware/auth.js';
 import { withTransaction } from '../../config/database.js';
-import { ShowtimesRepository, type ShowtimeRow } from './showtimes.repository.js';
+import {
+  ShowtimesRepository,
+  type ShowtimeEnrichment,
+  type ShowtimeRow,
+} from './showtimes.repository.js';
 import {
   SHOWTIME_WRITE_ROLES,
   VALID_SHOWTIME_TRANSITIONS,
@@ -17,7 +21,7 @@ function toUtcIso(value: Date | string): string {
   return new Date(value).toISOString();
 }
 
-function toShowtimeDto(row: ShowtimeRow): ShowtimeDto {
+function toShowtimeDto(row: ShowtimeRow, enriched?: ShowtimeEnrichment): ShowtimeDto {
   return {
     id: row.id,
     movieId: row.movie_id,
@@ -26,7 +30,9 @@ function toShowtimeDto(row: ShowtimeRow): ShowtimeDto {
     startsAt: toUtcIso(row.starts_at),
     endsAt: toUtcIso(row.ends_at),
     format: row.format,
+    subtitleType: row.subtitle_type ?? null,
     state: row.state,
+    ...(enriched ? enriched : {}),
   };
 }
 
@@ -39,9 +45,10 @@ export class ShowtimesService {
 
   public async listShowtimes(filters: ListShowtimesQuery): Promise<ListShowtimesResult> {
     const { rows, total } = await this.repository.listShowtimes(filters);
+    const enrichedMap = await this.repository.enrichShowtimes(rows);
     const totalPages = total === 0 ? 0 : Math.ceil(total / filters.pageSize);
     return {
-      items: rows.map(toShowtimeDto),
+      items: rows.map((row) => toShowtimeDto(row, enrichedMap.get(row.id))),
       pagination: {
         page: filters.page,
         pageSize: filters.pageSize,
@@ -56,7 +63,8 @@ export class ShowtimesService {
     if (!row) {
       throw new AppError(404, 'SHOWTIME_NOT_FOUND', 'Showtime was not found.');
     }
-    return toShowtimeDto(row);
+    const enrichedMap = await this.repository.enrichShowtimes([row]);
+    return toShowtimeDto(row, enrichedMap.get(row.id));
   }
 
   public async createShowtime(
@@ -138,6 +146,7 @@ export class ShowtimesService {
           starts_at: new Date(startsAtMs).toISOString(),
           ends_at: endsAtIso,
           format: input.format,
+          ...(input.subtitleType ? { subtitle_type: input.subtitleType } : {}),
           state: input.state ?? 'draft',
         },
         trx,
@@ -218,8 +227,12 @@ export class ShowtimesService {
         starts_at?: string;
         ends_at?: string;
         format?: UpdateShowtimeInput['format'];
+        subtitle_type?: UpdateShowtimeInput['subtitleType'];
         state?: UpdateShowtimeInput['state'];
       } = {};
+      if (patch.subtitleType !== undefined) {
+        updatePayload.subtitle_type = patch.subtitleType;
+      }
 
       if (patch.startsAt !== undefined || patch.endsAt !== undefined) {
         const movie = await this.repository.findMovieById(existing.movie_id, trx);

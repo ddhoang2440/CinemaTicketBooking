@@ -15,6 +15,7 @@ export interface SeatRecord {
 export interface ShowtimeAuditoriumRow {
   id: string;
   auditorium_id: string;
+  state?: string;
 }
 
 export interface SeatAvailabilityRow {
@@ -107,7 +108,7 @@ export class SeatsRepository implements ISeatsRepository {
   ): Promise<ShowtimeAuditoriumRow | null> {
     const db = this.getClient(trx);
     const row = await db<ShowtimeAuditoriumRow>('core.showtimes')
-      .select('id', 'auditorium_id')
+      .select('id', 'auditorium_id', 'state')
       .where('id', showtimeId)
       .first();
     return row ?? null;

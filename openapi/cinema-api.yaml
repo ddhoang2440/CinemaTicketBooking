@@ -2682,6 +2682,34 @@ components:
           - 2D
           - 3D
           - IMAX
+        subtitleType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - subtitled
+          - dubbed
+          - original
+          - null
+          description: DB field (`core.showtimes.subtitle_type`), NULL for legacy showtimes without explicit metadata.
+        availableSeatsCount:
+          type: integer
+          minimum: 0
+          description: Derived live sellable seats count (excludes inactive, missing price, holds, allocations, incomplete couple pairs; 0 when state != on_sale).
+        isSoldOut:
+          type: boolean
+          description: Derived boolean (`state === 'on_sale' && availableSeatsCount === 0`).
+        movieTitle:
+          type: string
+        cinemaName:
+          type: string
+        auditoriumName:
+          type: string
+        minPriceVnd:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
         state:
           type: string
           enum:

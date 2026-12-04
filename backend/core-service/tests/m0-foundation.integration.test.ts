@@ -659,12 +659,12 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
     await container?.stop();
   }, 60_000);
 
-  it('runs all 24 migrations up -> down -> up, verifies payload_hash column, and runs all 3 seeds idempotently', async () => {
+  it('runs all 25 migrations up -> down -> up, verifies payload_hash column, and runs all 3 seeds idempotently', async () => {
     const db = testDb!;
     await db.migrate.latest();
 
     const applied = await db('core.knex_migrations').select<{ name: string }[]>('name').orderBy('id', 'asc');
-    expect(applied).toHaveLength(24);
+    expect(applied).toHaveLength(25);
     expect(applied[23]?.name).toBe('20261128120000_add_seat_hold_idempotency_hash.ts');
 
     const payloadHashCol = await db('information_schema.columns')
@@ -681,8 +681,8 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
       is_nullable: 'YES',
     });
 
-    // Full 24-migration rollback -> empty core schema -> full re-apply
-    for (let i = 0; i < 24; i += 1) {
+    // Full 25-migration rollback -> empty core schema -> full re-apply
+    for (let i = 0; i < 25; i += 1) {
       await db.migrate.down();
     }
 
@@ -694,7 +694,7 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
 
     await db.migrate.latest();
     const reapplied = await db('core.knex_migrations').select<{ name: string }[]>('name');
-    expect(reapplied).toHaveLength(24);
+    expect(reapplied).toHaveLength(25);
 
     // Run all 3 seeds twice (verifying idempotency and seeded counts)
     await db.seed.run();

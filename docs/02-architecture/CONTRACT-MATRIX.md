@@ -13,8 +13,10 @@
 | Caller | Callee | Endpoint | Required Payload / Params | Response | Retry & Idempotency |
 |---|---|---|---|---|---|
 | Core Service | Payment Service | `POST /internal/payments/intents` | `bookingId`, `amountVnd`, `idempotencyKey` | `paymentId`, `status: initiated`, `paymentUrl` | Idempotent by `idempotencyKey` |
+| Core Service | Payment Service | `GET /internal/payments/by-booking/{bookingId}` *(TV4 planned)* | `bookingId` | `id`, `bookingId`, `provider`, `status`, `amountVnd`, `processedAt` | Authoritative payment metadata (`payment:read` scope) |
 | Core Service | Payment Service | `GET /internal/payments/{paymentId}` | `paymentId` | `paymentId`, `bookingId`, `status`, `amountVnd` | Safe read |
 | Core Service | Payment Service | `POST /internal/payments/{paymentId}/refund` | `bookingId`, `amountVnd`, `reason`, `idempotencyKey` | `refundId`, `status: refunded` | Idempotent by `idempotencyKey` |
+| Payment Service | Core Service | `GET /internal/bookings/{bookingId}` *(TV4 planned)* | `bookingId` | `id`, `bookingCode`, `userId`, `status`, `totalVnd`, `expiresAt` | Safe read (`booking:read` scope) |
 | Payment Service | Core Service | `POST /internal/bookings/{bookingId}/payment-result` | `paymentId`, `eventId`, `status` (`succeeded`/`failed`), `amountVnd`, `idempotencyKey` | `bookingId`, `bookingStatus` (`confirmed`/`refund_pending`/`payment_failed`) | Must be idempotent |
 | Core / Payment | Notification Service | `POST /internal/notifications/send` | `templateCode`, `recipientEmail`, `bookingId`, `payload`, `idempotencyKey` | `deliveryId`, `status` (`queued`/`sent`) | Safe retry; non-blocking to booking confirmation |
 

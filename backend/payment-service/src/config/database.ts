@@ -7,9 +7,14 @@ let dbInstance: Knex | null = null;
  * Returns the Knex configuration scoped strictly to the "payment" schema (D-04 Revised).
  */
 export function getDbConfig(): Knex.Config {
+  const connectionUrl =
+    process.env.DATABASE_URL && process.env.DATABASE_URL.length > 0
+      ? process.env.DATABASE_URL
+      : env.DATABASE_URL;
+
   return {
     client: 'pg',
-    connection: env.DATABASE_URL,
+    connection: connectionUrl,
     searchPath: [env.DB_SCHEMA],
     pool: {
       min: 0,
