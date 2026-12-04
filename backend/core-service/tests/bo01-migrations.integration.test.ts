@@ -289,9 +289,9 @@ describe.skipIf(!adminUrl)(
       }
     }, 30_000);
 
-    it('applies all 23 core migrations (including 7 BO-01 migrations) with bigint money, named constraints, FK indexes and no cross-schema FK', async () => {
+    it('applies all 24 core migrations (including 7 BO-01 migrations) with bigint money, named constraints, FK indexes and no cross-schema FK', async () => {
       const allApplied = await knex('core.knex_migrations');
-      expect(allApplied).toHaveLength(23);
+      expect(allApplied).toHaveLength(24);
 
       const bo01Applied = await knex('core.knex_migrations')
         .where('name', 'like', '20261122170%')
@@ -894,11 +894,13 @@ describe.skipIf(!adminUrl)(
       expect(await queryObjects(ticketIndexesOwnedBy170400)).toEqual(ticketIndexesOwnedBy170400);
     }, 60_000);
 
-    it('rolls the 7 BO-01 migrations back and re-applies them cleanly', async () => {
+    it('rolls the 7 BO-01 migrations (plus Sprint 2 SH-03 additive migration) back and re-applies them cleanly', async () => {
       await knex('core.seat_allocations').del();
-      for (let i = 0; i < 7; i += 1) {
+      for (let i = 0; i < 8; i += 1) {
         await knex.migrate.down();
       }
+      const remaining = await knex('core.knex_migrations');
+      expect(remaining).toHaveLength(16);
       const left = await knex.raw(
         `SELECT table_name FROM information_schema.tables
          WHERE table_schema = 'core'
@@ -912,7 +914,7 @@ describe.skipIf(!adminUrl)(
 
       await knex.migrate.latest();
       const allApplied = await knex('core.knex_migrations');
-      expect(allApplied).toHaveLength(23);
+      expect(allApplied).toHaveLength(24);
       const applied = await knex('core.knex_migrations')
         .where('name', 'like', '20261122170%')
         .orWhere('name', 'like', '20261123100000%');

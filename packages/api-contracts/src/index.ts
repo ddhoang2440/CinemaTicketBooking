@@ -5,7 +5,7 @@
  * - ../../openapi/internal-api.yaml (Internal Service-to-Service REST API)
  */
 
-export const OPENAPI_CONTRACT_VERSION = '0.3.0' as const;
+export const OPENAPI_CONTRACT_VERSION = '0.4.0' as const;
 
 export const OPENAPI_SPEC_PATHS = {
   publicApi: 'openapi/cinema-api.yaml',

@@ -170,7 +170,7 @@ async function expectPgError(
 }
 
 describe('SH-01 Migration File Ordering (Static Repository Verification)', () => {
-  it('orders migrations strictly as ID-01 -> CA-01 -> SH-01 -> BO-01 with zero legacy 20261122083* files', () => {
+  it('orders migrations strictly as ID-01 -> CA-01 -> SH-01 -> BO-01 -> SH-03 with zero legacy 20261122083* files', () => {
     const files = readdirSync(migrationsDir)
       .filter((file) => file.endsWith('.ts'))
       .sort();
@@ -183,12 +183,14 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
     const bo01 = files.filter(
       (file) => file.startsWith('20261122170') || file.startsWith('20261123100000'),
     );
+    const sh03 = files.filter((file) => file.startsWith('20261128120000'));
 
     expect(id01).toHaveLength(5);
     expect(ca01).toHaveLength(6);
     expect(sh01).toEqual([...SH01_MIGRATIONS]);
     expect(bo01).toHaveLength(7);
-    expect(files).toEqual([...id01, ...ca01, ...sh01, ...bo01]);
+    expect(sh03).toEqual(['20261128120000_add_seat_hold_idempotency_hash.ts']);
+    expect(files).toEqual([...id01, ...ca01, ...sh01, ...bo01, ...sh03]);
   });
 });
 
@@ -378,16 +380,18 @@ describe.skipIf(!testDatabaseUrl)(
           .select<{ name: string }[]>('name')
           .orderBy('id', 'asc');
         const names = applied.map((row) => row.name);
-        expect(names).toHaveLength(23);
+        expect(names).toHaveLength(24);
 
         const lastCa01Idx = names.findIndex((n) => n.startsWith('20261122160500'));
         const firstSh01Idx = names.findIndex((n) => n.startsWith('20261122161000'));
         const lastSh01Idx = names.findIndex((n) => n.startsWith('20261122161400'));
         const firstBo01Idx = names.findIndex((n) => n.startsWith('20261122170000'));
+        const sh03Idx = names.findIndex((n) => n.startsWith('20261128120000'));
         expect(lastCa01Idx).toBeGreaterThanOrEqual(0);
         expect(firstSh01Idx).toBe(lastCa01Idx + 1);
         expect(lastSh01Idx).toBe(firstSh01Idx + 4);
         expect(firstBo01Idx).toBe(lastSh01Idx + 1);
+        expect(sh03Idx).toBe(firstBo01Idx + 7);
 
         // Verify real BO-01 fk_seat_allocations_booking compatibility with real core.bookings
         const [movie] = await mergedKnex('core.movies')
@@ -454,8 +458,8 @@ describe.skipIf(!testDatabaseUrl)(
           .returning('id');
         expect(allocation?.id).toBeDefined();
 
-        // Roll back BO-01 (7) + SH-01 (5) cleanly and re-apply
-        for (let i = 0; i < 12; i += 1) {
+        // Roll back SH-03 (1) + BO-01 (7) + SH-01 (5) cleanly and re-apply
+        for (let i = 0; i < 13; i += 1) {
           await mergedKnex.migrate.down();
         }
         const remainingAfterDown = await mergedKnex('core.knex_migrations').select('name');
@@ -463,7 +467,7 @@ describe.skipIf(!testDatabaseUrl)(
 
         await mergedKnex.migrate.latest();
         const reapplied = await mergedKnex('core.knex_migrations').select('name');
-        expect(reapplied).toHaveLength(23);
+        expect(reapplied).toHaveLength(24);
       }, 60_000);
     });
 

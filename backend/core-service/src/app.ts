@@ -19,6 +19,10 @@ import type { CinemasService } from './modules/cinemas/cinemas.service.js';
 import { createMoviesRouter } from './modules/movies/movies.routes.js';
 import type { MoviesService } from './modules/movies/movies.service.js';
 import type { SeatsService } from './modules/seats/seats.service.js';
+import { pricingRouter } from './modules/pricing/index.js';
+import { seatHoldsRouter } from './modules/seat-holds/index.js';
+import { seatsRouter } from './modules/seats/index.js';
+import { showtimesRouter } from './modules/showtimes/index.js';
 
 export interface CoreAppDependencies {
   moviesService?: MoviesService;
@@ -60,6 +64,10 @@ export function createApp(deps: CoreAppDependencies = {}): Express {
     '/api/v1/auditoriums',
     createAuditoriumsRouter(deps.auditoriumsService, deps.seatsService),
   );
+  // TV3 — SH-02 Showtimes, Pricing & Seat availability; SH-03 Atomic seat holds
+  app.use('/api/v1/showtimes', showtimesRouter, pricingRouter, seatsRouter);
+  app.use('/api/v1/seat-holds', seatHoldsRouter);
+  // TV4 — BO-02 Bookings, Tickets & Concessions
   app.use('/api/v1/bookings', bookingsRouter);
   app.use('/api/v1/tickets', ticketsRouter);
   app.use('/api/v1/concessions', concessionsRouter);

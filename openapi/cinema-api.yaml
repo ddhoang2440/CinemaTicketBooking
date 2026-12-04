@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Cinema Ticket Booking Public API — Contract v4 (3-Service SOA)
   version: 0.4.0
-  description: "Public REST API contract dự kiến (Core Service :4001 & Payment Service :4002). Đã đồng bộ D-04 (ACCEPTED — REVISED: 3 Express services, 3 PostgreSQL schemas) và D-05..D-18; chưa phải API nghiệp vụ chạy thực tế."
+  description: "Public REST API contract (Core Service :4001 & Payment Service :4002). Đã đồng bộ D-04 (ACCEPTED — REVISED: 3 Express services, 3 PostgreSQL schemas) và D-05..D-18."
 servers:
 - url: http://localhost:4001/api/v1
   description: Core Service public API (local default)
@@ -341,9 +341,14 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: auditoriumId
+        in: query
+        schema:
+          type: string
+          format: uuid
       - name: date
         in: query
-        description: Local date Asia/Ho_Chi_Minh
+        description: Local date Asia/Ho_Chi_Minh (YYYY-MM-DD)
         schema:
           type: string
           format: date
@@ -355,20 +360,42 @@ paths:
           - 2D
           - 3D
           - IMAX
+      - name: state
+        in: query
+        schema:
+          $ref: '#/components/schemas/ShowtimeStateEnum'
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
       responses:
         '200':
-          description: Showtimes
+          description: Showtimes paginated
           content:
             application/json:
               schema:
                 type: object
                 required:
                 - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/Showtime'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '422':
+          $ref: '#/components/responses/ValidationError'
       security: []
     post:
       tags:
@@ -386,8 +413,14 @@ paths:
                 movieId: &id001
                   type: string
                   format: uuid
+                cinemaId:
+                  type: string
+                  format: uuid
                 auditoriumId: *id001
                 startsAt: &id002
+                  type: string
+                  format: date-time
+                endsAt:
                   type: string
                   format: date-time
                 format:
@@ -396,6 +429,11 @@ paths:
                   - 2D
                   - 3D
                   - IMAX
+                state:
+                  type: string
+                  enum:
+                  - draft
+                  - on_sale
               required:
               - movieId
               - auditoriumId
@@ -415,6 +453,20 @@ paths:
                     $ref: '#/components/schemas/Showtime'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SHOWTIME_OVERLAP (vi phạm buffer 15 phút)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /showtimes/{showtimeId}/seats:
     get:
       tags:
@@ -439,13 +491,21 @@ paths:
                       $ref: '#/components/schemas/SeatState'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
       security: []
   /seat-holds:
     post:
       tags:
       - SeatHolds
       operationId: createSeatHold
-      summary: Giữ ghế nguyên tử
+      summary: Giữ ghế nguyên tử (SH-03) — TTL 300 giây, 1..8 ghế, ghế đôi phải đủ cặp
+      description: |
+        Giữ toàn bộ ghế trong một transaction PostgreSQL (all-or-nothing). `expiresAt` được tính
+        bằng đồng hồ DB = thời điểm tạo + 300 giây. Idempotency theo phạm vi (owner, Idempotency-Key):
+        cùng owner + cùng key + cùng payload trả lại đúng hold cũ (200) và không gia hạn `expiresAt`;
+        cùng key nhưng payload khác trả 409 `IDEMPOTENCY_CONFLICT`. Hold đã hết hạn/giải phóng
+        không bị tạo lại khi retry với key cũ.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -482,13 +542,329 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SeatHold'
+        '200':
+          description: Retry idempotent — trả lại hold đã tạo trước đó với cùng key và payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SeatHold'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: SEAT_UNAVAILABLE (ghế đã bán hoặc đang được giữ), SHOWTIME_NOT_ON_SALE, IDEMPOTENCY_CONFLICT, HOLD_ALREADY_RELEASED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: HOLD_EXPIRED — retry với key của hold đã hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           $ref: '#/components/responses/ValidationError'
       security:
       - bearerAuth: []
       - guestSession: []
+  /showtimes/{showtimeId}/state:
+    patch:
+      tags:
+      - Showtimes
+      operationId: updateShowtimeState
+      summary: Chuyển trạng thái suất chiếu theo vòng đời hợp lệ (SH-02)
+      description: |
+        Chuyển hợp lệ: draft→on_sale|cancelled; on_sale→sales_paused|started|cancelled;
+        sales_paused→on_sale|started|cancelled; started→completed. completed/cancelled là trạng thái cuối.
+        Chuyển không hợp lệ trả 422 `INVALID_STATE_TRANSITION`.
+      parameters:
+      - $ref: '#/components/parameters/ShowtimeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - state
+              properties:
+                state:
+                  $ref: '#/components/schemas/ShowtimeStateEnum'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Showtime'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SHOWTIME_HAS_ACTIVE_RESERVATIONS (không thể hủy hoặc chuyển về draft khi còn hold, allocation hoặc booking đang hoạt động)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /showtimes/{showtimeId}/cancel:
+    post:
+      tags:
+      - Showtimes
+      operationId: cancelShowtime
+      summary: Hủy suất chiếu (staff/manager/admin); suất đã hủy không nhận hold mới
+      parameters:
+      - $ref: '#/components/parameters/ShowtimeId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Showtime'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /showtimes/{showtimeId}/prices:
+    get:
+      tags:
+      - Showtimes
+      operationId: getShowtimePrices
+      summary: Bảng giá vé VND theo loại ghế của suất chiếu
+      parameters:
+      - $ref: '#/components/parameters/ShowtimeId'
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TicketPrice'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    put:
+      tags:
+      - Showtimes
+      operationId: upsertShowtimePrices
+      summary: Tạo/cập nhật giá vé (chỉ manager/admin); số nguyên VND không âm
+      parameters:
+      - $ref: '#/components/parameters/ShowtimeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - prices
+              properties:
+                prices:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                    - seatType
+                    - amountVnd
+                    properties:
+                      seatType:
+                        type: string
+                        enum:
+                        - standard
+                        - vip
+                        - couple
+                      amountVnd:
+                        type: integer
+                        minimum: 0
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TicketPrice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /showtimes/{showtimeId}/quote:
+    post:
+      tags:
+      - Showtimes
+      operationId: quoteShowtimeSeats
+      summary: Báo giá phía server cho các ghế đã chọn (không tin tổng tiền từ client)
+      parameters:
+      - $ref: '#/components/parameters/ShowtimeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - seatIds
+              properties:
+                seatIds:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 8
+                  items:
+                    type: string
+                    format: uuid
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SeatQuote'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /seat-holds/{holdId}/confirm:
+    post:
+      tags:
+      - SeatHolds
+      operationId: confirmSeatHold
+      summary: Xác nhận hold cho một booking (chủ hold hoặc service JWT scope core:holds:confirm)
+      description: |
+        Chỉ chuyển hold active, chưa hết hạn sang confirmed và gắn với booking `pending_payment`
+        (hoặc đã `confirmed`) có cùng hold group. Không đồng nghĩa thanh toán thành công và không tạo ticket
+        (ticket chỉ được tạo sau booking_seats theo BO-01). Gọi lặp lại với cùng booking là idempotent.
+        Xác thực qua `bearerAuth` hỗ trợ cả user access JWT (chủ hold) lẫn internal service JWT
+        (`aud: core-service`, `scope: core:holds:confirm`), hoặc qua `guestSession` (`X-Guest-Session`,
+        không fallback sang guest nếu header `Authorization` có mặt nhưng không hợp lệ).
+      parameters:
+      - name: holdId
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - bookingId
+              properties:
+                bookingId: *id001
+      security:
+      - bearerAuth: []
+      - guestSession: []
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SeatHold'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: HOLD_BOOKING_MISMATCH, BOOKING_INVALID_STATE, HOLD_EMPTY, HOLD_ALREADY_RELEASED, HOLD_ALREADY_CONFIRMED, SHOWTIME_NOT_CONFIRMABLE, SEAT_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: HOLD_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /bookings:
     post:
       tags:
@@ -1702,6 +2078,10 @@ paths:
                     $ref: '#/components/schemas/Showtime'
                 required:
                 - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     patch:
       tags:
       - Showtimes
@@ -1719,13 +2099,20 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              minProperties: 1
               properties:
                 startsAt: *id002
-                state:
+                endsAt:
                   type: string
-              required:
-              - startsAt
-              - state
+                  format: date-time
+                format:
+                  type: string
+                  enum:
+                  - 2D
+                  - 3D
+                  - IMAX
+                state:
+                  $ref: '#/components/schemas/ShowtimeStateEnum'
       security:
       - bearerAuth: []
       responses:
@@ -1740,12 +2127,26 @@ paths:
                     $ref: '#/components/schemas/Showtime'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SHOWTIME_OVERLAP (vi phạm buffer 15 phút) hoặc SHOWTIME_HAS_ACTIVE_RESERVATIONS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /seat-holds/{holdId}:
-    delete:
+    get:
       tags:
       - SeatHolds
-      operationId: releaseSeatHold
-      summary: Chủ sở hữu giải phóng hold; giải phóng ghế đôi nguyên tử
+      operationId: getSeatHold
+      summary: Xem hold của chính mình
       parameters:
       - name: holdId
         in: path
@@ -1753,11 +2154,69 @@ paths:
         schema: *id001
       security:
       - bearerAuth: []
+      - guestSession: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SeatHold'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: HOLD_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags:
+      - SeatHolds
+      operationId: releaseSeatHold
+      summary: Chủ sở hữu giải phóng hold; giải phóng ghế đôi nguyên tử; gọi lặp lại là idempotent
+      parameters:
+      - name: holdId
+        in: path
+        required: true
+        schema: *id001
+      security:
+      - bearerAuth: []
+      - guestSession: []
       responses:
         '204':
           description: Released
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: HOLD_ALREADY_CONFIRMED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '410':
-          description: Hold expired
+          description: HOLD_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /bookings/me:
     get:
       tags:
@@ -2063,6 +2522,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: User access JWT (HS256, aud=cinema-web) or internal service JWT (aud=core-service, scope=core:holds:confirm on POST /seat-holds/{holdId}/confirm).
     refreshCookie:
       type: apiKey
       in: cookie
@@ -2207,6 +2667,7 @@ components:
       required:
       - id
       - movieId
+      - cinemaId
       - auditoriumId
       - startsAt
       - endsAt
@@ -2217,6 +2678,9 @@ components:
           type: string
           format: uuid
         movieId:
+          type: string
+          format: uuid
+        cinemaId:
           type: string
           format: uuid
         auditoriumId:
@@ -2289,6 +2753,7 @@ components:
       - id
       - showtimeId
       - seatIds
+      - status
       - expiresAt
       - totalVnd
       properties:
@@ -2309,6 +2774,89 @@ components:
         totalVnd:
           type: integer
           minimum: 0
+        status:
+          type: string
+          enum:
+          - active
+          - confirmed
+          - released
+          - expired
+        bookingId:
+          type: string
+          format: uuid
+          description: Chỉ có khi hold đã confirmed
+    ShowtimeStateEnum:
+      type: string
+      enum:
+      - draft
+      - on_sale
+      - sales_paused
+      - started
+      - completed
+      - cancelled
+    TicketPrice:
+      type: object
+      required:
+      - id
+      - showtimeId
+      - seatType
+      - amountVnd
+      properties:
+        id:
+          type: string
+          format: uuid
+        showtimeId:
+          type: string
+          format: uuid
+        seatType:
+          type: string
+          enum:
+          - standard
+          - vip
+          - couple
+        amountVnd:
+          type: integer
+          minimum: 0
+          description: integer VND (D-18)
+    SeatQuote:
+      type: object
+      required:
+      - showtimeId
+      - currency
+      - totalVnd
+      - items
+      properties:
+        showtimeId:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          enum:
+          - VND
+        totalVnd:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - seatId
+            - seatType
+            - unitPriceVnd
+            properties:
+              seatId:
+                type: string
+                format: uuid
+              seatType:
+                type: string
+                enum:
+                - standard
+                - vip
+                - couple
+              unitPriceVnd:
+                type: integer
+                minimum: 0
     Booking:
       type: object
       required:

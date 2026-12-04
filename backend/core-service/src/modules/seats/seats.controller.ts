@@ -3,6 +3,7 @@ import type { ApiSuccessResponse } from '@cinema/shared-types';
 import { parseOrThrow } from '../../common/validators/index.js';
 import type { SeatMapItemDto } from './seats.repository.js';
 import { SeatsService } from './seats.service.js';
+import type { SeatStateDto } from './seats.types.js';
 import { auditoriumSeatMapParamSchema, seatMapQuerySchema } from './seats.validators.js';
 
 export class SeatsController {
@@ -27,4 +28,20 @@ export class SeatsController {
       },
     });
   };
+}
+
+const defaultSeatsService = new SeatsService();
+
+export async function getShowtimeSeatsHandler(
+  req: Request,
+  res: Response<ApiSuccessResponse<SeatStateDto[]>>,
+): Promise<void> {
+  const showtimeId = String(req.params['showtimeId']);
+  const seats = await defaultSeatsService.getShowtimeSeats(showtimeId);
+  res.status(200).json({
+    data: seats,
+    meta: {
+      requestId: req.requestId,
+    },
+  });
 }

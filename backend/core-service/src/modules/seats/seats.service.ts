@@ -1,11 +1,15 @@
+import type { Knex } from 'knex';
 import { AppError } from '../../common/errors/AppError.js';
+import { toSafeVndInt } from '../pricing/pricing.repository.js';
 import {
   SeatsRepository,
   mapSeatRecordToDto,
   type ISeatsRepository,
+  type SeatAvailabilityRow,
   type SeatMapItemDto,
   type SeatRecord,
 } from './seats.repository.js';
+import type { SeatAvailabilityStatus, SeatStateDto } from './seats.types.js';
 
 export interface SeatMapQueryOptions {
   activeOnly?: boolean;
@@ -83,6 +87,31 @@ export function validateSeatMapIntegrity(seats: SeatRecord[]): void {
   }
 }
 
+function deriveSeatStatus(row: SeatAvailabilityRow): SeatAvailabilityStatus {
+  if (row.is_sold) {
+    return 'sold';
+  }
+  if (row.is_held) {
+    return 'held';
+  }
+  if (!row.is_active) {
+    return 'unavailable';
+  }
+  return 'available';
+}
+
+function toSeatStateDto(row: SeatAvailabilityRow): SeatStateDto {
+  return {
+    id: row.id,
+    row: row.row_label,
+    number: row.seat_number,
+    type: row.seat_type,
+    status: deriveSeatStatus(row),
+    priceVnd: row.amount_vnd !== null ? toSafeVndInt(row.amount_vnd) : 0,
+    couplePairId: row.couple_pair_id ?? null,
+  };
+}
+
 export class SeatsService {
   private readonly repository: ISeatsRepository;
 
@@ -106,5 +135,26 @@ export class SeatsService {
 
     const filtered = options.activeOnly ? records.filter((s) => s.is_active) : records;
     return filtered.map(mapSeatRecordToDto);
+  }
+
+  public async getShowtimeSeats(
+    showtimeId: string,
+    trx?: Knex.Transaction,
+  ): Promise<SeatStateDto[]> {
+    if (!this.repository.findShowtimeAuditorium || !this.repository.findShowtimeSeats) {
+      throw new Error('SeatsRepository does not implement showtime seat queries.');
+    }
+
+    const showtime = await this.repository.findShowtimeAuditorium(showtimeId, trx);
+    if (!showtime) {
+      throw new AppError(404, 'SHOWTIME_NOT_FOUND', 'Showtime was not found.');
+    }
+
+    const rows = await this.repository.findShowtimeSeats(
+      showtime.id,
+      showtime.auditorium_id,
+      trx,
+    );
+    return rows.map(toSeatStateDto);
   }
 }
