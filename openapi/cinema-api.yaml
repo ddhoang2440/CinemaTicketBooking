@@ -101,13 +101,81 @@ paths:
       tags:
       - Movies
       operationId: listMovies
-      summary: Danh sách phim, lọc và tìm kiếm
+      summary: Danh sách phim, tìm kiếm và lọc theo rạp/ngày/định dạng/giờ (SCRUM-43)
       parameters:
       - name: q
         in: query
         schema:
           type: string
           maxLength: 120
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - inactive
+          - now_showing
+          - coming_soon
+          - hidden
+      - name: ageRating
+        in: query
+        schema:
+          type: string
+          enum:
+          - P
+          - C13
+          - C16
+          - C18
+      - name: cinemaId
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: date
+        in: query
+        description: Local date Asia/Ho_Chi_Minh (YYYY-MM-DD)
+        schema:
+          type: string
+          format: date
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - 2D
+          - 3D
+          - IMAX
+      - name: timeFrom
+        in: query
+        description: Start time of day Asia/Ho_Chi_Minh (HH:MM)
+        schema:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      - name: timeTo
+        in: query
+        description: End time of day Asia/Ho_Chi_Minh (HH:MM)
+        schema:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      - name: sortBy
+        in: query
+        schema:
+          type: string
+          enum:
+          - releaseDate
+          - title
+          - createdAt
+          - durationMin
+          default: releaseDate
+      - name: sortOrder
+        in: query
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: desc
       - name: page
         in: query
         schema:
@@ -138,6 +206,8 @@ paths:
                       $ref: '#/components/schemas/Movie'
                   meta:
                     $ref: '#/components/schemas/PaginationMeta'
+        '422':
+          $ref: '#/components/responses/ValidationError'
       security: []
     post:
       tags:
@@ -154,15 +224,45 @@ paths:
               properties:
                 title:
                   type: string
+                  minLength: 1
+                  maxLength: 255
+                synopsis:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 5000
                 durationMin:
                   type: integer
                   minimum: 1
+                  maximum: 600
+                ageRating:
+                  type: string
+                  enum:
+                  - P
+                  - C13
+                  - C16
+                  - C18
+                  default: P
+                posterUrl:
+                  type:
+                  - string
+                  - 'null'
+                  format: uri
+                  maxLength: 500
+                releaseDate:
+                  type:
+                  - string
+                  - 'null'
+                  format: date
                 status:
                   type: string
                   enum:
+                  - active
+                  - inactive
                   - now_showing
                   - coming_soon
                   - hidden
+                  default: now_showing
               required:
               - title
               - durationMin
@@ -180,6 +280,50 @@ paths:
                     $ref: '#/components/schemas/Movie'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /movies/autocomplete:
+    get:
+      tags:
+      - Movies
+      operationId: autocompleteMovies
+      summary: Gợi ý tìm kiếm phim theo từ khóa (SCRUM-53)
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 8
+      security: []
+      responses:
+        '200':
+          description: Autocomplete suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MovieAutocompleteItem'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /showtimes:
     get:
       tags:
@@ -1020,14 +1164,47 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              minProperties: 1
               properties:
                 title:
                   type: string
+                  minLength: 1
+                  maxLength: 255
+                synopsis:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 5000
+                durationMin:
+                  type: integer
+                  minimum: 1
+                  maximum: 600
+                ageRating:
+                  type: string
+                  enum:
+                  - P
+                  - C13
+                  - C16
+                  - C18
+                posterUrl:
+                  type:
+                  - string
+                  - 'null'
+                  format: uri
+                  maxLength: 500
+                releaseDate:
+                  type:
+                  - string
+                  - 'null'
+                  format: date
                 status:
                   type: string
-              required:
-              - title
-              - status
+                  enum:
+                  - active
+                  - inactive
+                  - now_showing
+                  - coming_soon
+                  - hidden
       security:
       - bearerAuth: []
       responses:
@@ -1042,6 +1219,14 @@ paths:
                     $ref: '#/components/schemas/Movie'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     delete:
       tags:
       - Movies
@@ -1057,12 +1242,50 @@ paths:
       responses:
         '204':
           description: Archived
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /cinemas:
     get:
       tags:
       - Cinemas
       operationId: listCinemas
-      summary: Danh sách cụm rạp
+      summary: Danh sách cụm rạp có tìm kiếm, lọc theo thành phố và phân trang
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 120
+      - name: city
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - inactive
+          - maintenance
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
       security: []
       responses:
         '200':
@@ -1076,8 +1299,13 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Cinema'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
                 required:
                 - data
+                - meta
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags:
       - Cinemas
@@ -1093,10 +1321,23 @@ paths:
               properties:
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 255
                 address:
                   type: string
+                  minLength: 1
+                  maxLength: 500
                 city:
                   type: string
+                  minLength: 1
+                  maxLength: 100
+                status:
+                  type: string
+                  enum:
+                  - active
+                  - inactive
+                  - maintenance
+                  default: active
               required:
               - name
               - address
@@ -1115,6 +1356,99 @@ paths:
                     $ref: '#/components/schemas/Cinema'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /cinemas/{cinemaId}:
+    get:
+      tags:
+      - Cinemas
+      operationId: getCinema
+      summary: Chi tiết cụm rạp
+      parameters:
+      - name: cinemaId
+        in: path
+        required: true
+        schema: *id001
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cinema'
+                required:
+                - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    patch:
+      tags:
+      - Cinemas
+      operationId: updateCinema
+      summary: Cập nhật cụm rạp Admin
+      parameters:
+      - name: cinemaId
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                address:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                city:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                status:
+                  type: string
+                  enum:
+                  - active
+                  - inactive
+                  - maintenance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cinema'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /cinemas/{cinemaId}/auditoriums:
     get:
       tags:
@@ -1141,6 +1475,10 @@ paths:
                       $ref: '#/components/schemas/Auditorium'
                 required:
                 - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /auditoriums:
     post:
       tags:
@@ -1158,10 +1496,30 @@ paths:
                 cinemaId: *id001
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 100
                 supportedFormats:
                   type: array
+                  minItems: 1
+                  uniqueItems: true
                   items:
                     type: string
+                    enum:
+                    - 2D
+                    - 3D
+                    - IMAX
+                    - 4DX
+                totalSeats:
+                  type: integer
+                  minimum: 0
+                  default: 0
+                status:
+                  type: string
+                  enum:
+                  - active
+                  - inactive
+                  - maintenance
+                  default: active
               required:
               - cinemaId
               - name
@@ -1180,12 +1538,22 @@ paths:
                     $ref: '#/components/schemas/Auditorium'
                 required:
                 - data
-  /auditoriums/{auditoriumId}/seats:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /auditoriums/{auditoriumId}:
     get:
       tags:
       - Auditoriums
-      operationId: getSeatMap
-      summary: Sơ đồ ghế gốc và couplePairId
+      operationId: getAuditorium
+      summary: Chi tiết phòng chiếu
       parameters:
       - name: auditoriumId
         in: path
@@ -1201,11 +1569,115 @@ paths:
                 type: object
                 properties:
                   data:
+                    $ref: '#/components/schemas/Auditorium'
+                required:
+                - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    patch:
+      tags:
+      - Auditoriums
+      operationId: updateAuditorium
+      summary: Cập nhật phòng chiếu Manager/Admin
+      parameters:
+      - name: auditoriumId
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                supportedFormats:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - 2D
+                    - 3D
+                    - IMAX
+                    - 4DX
+                totalSeats:
+                  type: integer
+                  minimum: 0
+                status:
+                  type: string
+                  enum:
+                  - active
+                  - inactive
+                  - maintenance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Auditorium'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /auditoriums/{auditoriumId}/seats:
+    get:
+      tags:
+      - Auditoriums
+      operationId: getSeatMap
+      summary: Sơ đồ ghế gốc và couplePairId (CA-04)
+      parameters:
+      - name: auditoriumId
+        in: path
+        required: true
+        schema: *id001
+      - name: activeOnly
+        in: query
+        schema:
+          type: boolean
+          default: false
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
                     type: array
                     items:
                       $ref: '#/components/schemas/SeatMap'
                 required:
                 - data
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /showtimes/{showtimeId}:
     get:
       tags:
@@ -1656,6 +2128,7 @@ components:
       - id
       - title
       - durationMin
+      - ageRating
       - status
       properties:
         id:
@@ -1665,16 +2138,67 @@ components:
           type: string
           example: Phim mẫu tiếng Việt
         synopsis:
-          type: string
+          type:
+          - string
+          - 'null'
         durationMin:
           type: integer
           minimum: 1
-        posterUrl:
+        ageRating:
           type: string
+          enum:
+          - P
+          - C13
+          - C16
+          - C18
+        posterUrl:
+          type:
+          - string
+          - 'null'
           format: uri
+        releaseDate:
+          type:
+          - string
+          - 'null'
+          format: date
         status:
           type: string
           enum:
+          - active
+          - inactive
+          - now_showing
+          - coming_soon
+          - hidden
+    MovieAutocompleteItem:
+      type: object
+      required:
+      - id
+      - title
+      - ageRating
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        posterUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+        ageRating:
+          type: string
+          enum:
+          - P
+          - C13
+          - C16
+          - C18
+        status:
+          type: string
+          enum:
+          - active
+          - inactive
           - now_showing
           - coming_soon
           - hidden
@@ -1876,6 +2400,12 @@ components:
       - roles
     Cinema:
       type: object
+      required:
+      - id
+      - name
+      - address
+      - city
+      - status
       properties:
         id: *id001
         name:
@@ -1884,25 +2414,60 @@ components:
           type: string
         city:
           type: string
+        status:
+          type: string
+          enum:
+          - active
+          - inactive
+          - maintenance
     Auditorium:
       type: object
+      required:
+      - id
+      - cinemaId
+      - name
+      - totalSeats
+      - supportedFormats
+      - status
       properties:
         id: *id001
         cinemaId: *id001
         name:
           type: string
+        totalSeats:
+          type: integer
+          minimum: 0
         supportedFormats:
           type: array
           items:
             type: string
+            enum:
+            - 2D
+            - 3D
+            - IMAX
+            - 4DX
+        status:
+          type: string
+          enum:
+          - active
+          - inactive
+          - maintenance
     SeatMap:
       type: object
+      required:
+      - seatId
+      - row
+      - number
+      - seatType
+      - couplePairId
+      - isActive
       properties:
         seatId: *id001
         row:
           type: string
         number:
           type: integer
+          minimum: 1
         seatType:
           type: string
           enum:
@@ -1914,6 +2479,8 @@ components:
           - string
           - 'null'
           format: uuid
+        isActive:
+          type: boolean
     Payment:
       type: object
       properties:

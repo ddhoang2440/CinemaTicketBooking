@@ -12,13 +12,27 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 import authRouter from './modules/auth/auth.route.js';
 import userRouter from './modules/users/user.route.js';
+import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
+import type { AuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
+import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
+import type { CinemasService } from './modules/cinemas/cinemas.service.js';
+import { createMoviesRouter } from './modules/movies/movies.routes.js';
+import type { MoviesService } from './modules/movies/movies.service.js';
+import type { SeatsService } from './modules/seats/seats.service.js';
+
+export interface CoreAppDependencies {
+  moviesService?: MoviesService;
+  cinemasService?: CinemasService;
+  auditoriumsService?: AuditoriumsService;
+  seatsService?: SeatsService;
+}
 
 /**
  * Creates the Express 5 application instance for core-service (TV1–TV5 (Modular Core Domain Service)).
  * Owned API paths: /api/v1/auth, /api/v1/users, /api/v1/movies, /api/v1/cinemas, /api/v1/auditoriums, /api/v1/showtimes, /api/v1/seat-holds, /api/v1/bookings, /api/v1/concessions, /api/v1/tickets, /api/v1/checkins, /api/v1/reports
  * Owned PostgreSQL schema: core
  */
-export function createApp(): Express {
+export function createApp(deps: CoreAppDependencies = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -39,6 +53,13 @@ export function createApp(): Express {
 
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/users', userRouter);
+  // Catalog & Seat Map endpoints (TV2: CA-02 & CA-04)
+  app.use('/api/v1/movies', createMoviesRouter(deps.moviesService));
+  app.use('/api/v1/cinemas', createCinemasRouter(deps.cinemasService, deps.auditoriumsService));
+  app.use(
+    '/api/v1/auditoriums',
+    createAuditoriumsRouter(deps.auditoriumsService, deps.seatsService),
+  );
   app.use('/api/v1/bookings', bookingsRouter);
   app.use('/api/v1/tickets', ticketsRouter);
   app.use('/api/v1/concessions', concessionsRouter);

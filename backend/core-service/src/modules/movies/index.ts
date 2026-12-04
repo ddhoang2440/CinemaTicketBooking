@@ -1,14 +1,14 @@
 import type { ModuleDescriptor } from '../../common/types/index.js';
 
-/**
- * Module Boundary Placeholder: movies
- * Owner: TV2
- * Responsibility: Movie catalog CRUD, search, and filtering
- * Note: Do not implement business logic during project scaffolding.
- */
 export const MOVIES_MODULE: ModuleDescriptor = {
   moduleName: 'movies',
   owner: 'TV2',
   service: 'core-service',
   schema: 'core',
 };
+
+export * from './movies.validators.js';
+export * from './movies.repository.js';
+export * from './movies.service.js';
+export * from './movies.controller.js';
+export * from './movies.routes.js';

@@ -1,10 +1,12 @@
-import type { DatabaseSchemaName, ServiceName } from '@cinema/shared-types';
+import type { DatabaseSchemaName, ServiceName, UserRole } from '@cinema/shared-types';
 
 export type RoleCode = 'customer' | 'staff' | 'manager' | 'admin';
 
 export interface AuthenticatedUser {
   id: string;
-  role: RoleCode;
+  email?: string;
+  role?: RoleCode;
+  roles?: UserRole[];
   cinemaId?: string | null;
 }
 
@@ -13,7 +15,7 @@ declare global {
   namespace Express {
     interface Request {
       requestId: string;
-      /** Set by the customer auth middleware (TV1); absent for guests. */
+      /** Set by the customer auth middleware (TV1/TV2); absent for guests. */
       user?: AuthenticatedUser;
     }
   }
