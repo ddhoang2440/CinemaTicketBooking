@@ -17,20 +17,21 @@ import * as service from './bookings.service.js';
 
 export async function createBooking(req: Request, res: Response): Promise<void> {
   const ownerRef = holdOwnerRef(req);
+  const userId = req.auth?.type === 'user' ? req.auth.userId : req.user?.id;
   const idempotencyKey = parseInput(idempotencyKeySchema, req.header('idempotency-key'));
   const input = parseInput(createBookingSchema, req.body);
   const { booking, created } = await service.createBooking({
     input,
     idempotencyKey,
     ownerRef,
-    userId: req.user?.id,
+    userId,
   });
   res.status(created ? 201 : 200).json({ data: booking, meta: { requestId: req.requestId } });
 }
 
 export async function lookupBooking(req: Request, res: Response): Promise<void> {
   const { code } = parseInput(lookupQuerySchema, req.query);
-  const booking = await service.lookupGuestBooking(code, req.header('x-guest-booking-token'));
+  const booking = await service.lookupOwnedBooking(code, bookingAccess(req));
   res.status(200).json({ data: booking, meta: { requestId: req.requestId } });
 }
 

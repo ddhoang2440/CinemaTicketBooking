@@ -48,7 +48,8 @@ Failure:
 | `core-service` (`:4001`) | TV1 | POST | `/auth/verify-email` | Public | Kích hoạt email |
 | `core-service` (`:4001`) | TV1 | POST | `/auth/refresh` | Cookie+CSRF | Refresh rotation |
 | `core-service` (`:4001`) | TV1 | POST | `/auth/logout` | Cookie+CSRF | Revoke session |
-| `core-service` (`:4001`) | TV1 | GET/PATCH | `/users/me` | Customer+ | Hồ sơ cá nhân |
+| `core-service` (`:4001`) | TV1 | GET/PATCH *(PATCH planned)* | `/users/me` | Customer+ | Hồ sơ cá nhân |
+| `core-service` (`:4001`) | TV1 | POST *(planned)* | `/auth/{resend-verification,change-password,forgot-password,reset-password}` | Public/Customer | OTP 6 chữ số & đổi/đặt lại mật khẩu |
 | `core-service` (`:4001`) | TV1 | GET | `/users` | Admin | Danh sách người dùng |
 | `core-service` (`:4001`) | TV1 | PATCH | `/users/{id}/roles` | Admin | Phân quyền |
 | `core-service` (`:4001`) | TV2 | GET | `/movies` | Public | Search/filter/page |
@@ -58,13 +59,13 @@ Failure:
 | `core-service` (`:4001`) | TV2 | GET | `/cinemas/{id}/auditoriums` | Public | Phòng chiếu |
 | `core-service` (`:4001`) | TV2 | POST | `/auditoriums` | Manager/Admin | Tạo phòng chiếu |
 | `core-service` (`:4001`) | TV2 | GET | `/auditoriums/{id}/seats` | Public | Sơ đồ ghế gốc + `couplePairId` |
-| `core-service` (`:4001`) | TV3 | GET/POST/PATCH | `/showtimes[/{id}]` | Public/Manager | Lịch chiếu (buffer 15p D-11) |
-| `core-service` (`:4001`) | TV3 | GET | `/showtimes/{id}/seats` | Public | Trạng thái ghế theo suất |
-| `core-service` (`:4001`) | TV3 | POST | `/seat-holds` | Guest/Customer | Giữ ghế nguyên tử (TTL 300s D-05) |
+| `core-service` (`:4001`) | TV3 | GET/POST/PATCH | `/showtimes[/{id}]` | Public/Staff+ | Lịch chiếu (`subtitleType`, `availableSeatsCount`, `isSoldOut`, buffer 15p D-11) |
+| `core-service` (`:4001`) | TV3 | GET | `/showtimes/{id}/seats` | Public | Trạng thái ghế (`available`/`held`/`sold`/`unavailable`; couple pair, missing price, non-on_sale) |
+| `core-service` (`:4001`) | TV3 | POST | `/seat-holds` | Customer+ (Member-Only) | Giữ ghế nguyên tử (TTL 300s D-05) |
 | `core-service` (`:4001`) | TV3 | DELETE | `/seat-holds/{id}` | Owner | Giải phóng ghế đang giữ |
-| `core-service` (`:4001`) | TV4 | POST | `/bookings` | Guest/Customer | Tạo đơn từ hold (tối đa 8 ghế D-06) |
-| `core-service` (`:4001`) | TV4 | GET | `/bookings/me` | Customer | Lịch sử đặt vé |
-| `core-service` (`:4001`) | TV4 | GET | `/bookings/{id}` | Owner/guest token | Chi tiết đơn |
+| `core-service` (`:4001`) | TV4 | POST | `/bookings` | Customer+ (Member-Only) | Tạo đơn từ hold (tối đa 8 ghế D-06) |
+| `core-service` (`:4001`) | TV4 | GET *(planned)* | `/bookings/me` | Customer+ | Lịch sử đặt vé (`tab=upcoming\|history\|cancelled`) |
+| `core-service` (`:4001`) | TV4 | GET *(planned)* | `/bookings/{id}` | Owner | Chi tiết đơn kèm `seats`, `concessions`, `tickets[].qrCode` & authoritative payment metadata |
 | `core-service` (`:4001`) | TV4 | POST | `/bookings/{id}/cancel` | Owner/guest token | Hủy hợp lệ (≥120p, chưa check-in D-07) |
 | `core-service` (`:4001`) | TV4 | GET | `/concessions` | Public | Danh sách bắp nước |
 | `core-service` (`:4001`) | TV4 | GET | `/tickets/{id}` | Owner/guest token | Vé điện tử QR |

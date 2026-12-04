@@ -11,7 +11,7 @@ Bộ tài liệu dùng các nhãn: `SOURCE` = rõ trong đề, `PROPOSED` = phư
 | D-05 | ACCEPTED | TTL giữ ghế | TTL 5 phút (300 giây) | Seat hold, UI, tests |
 | D-06 | ACCEPTED | Số ghế tối đa một booking | Tối đa 8 seat ID vật lý/booking (ghế đôi tính 2) | API/UX |
 | D-07 | ACCEPTED | Cutoff hủy và refund | Hủy trước suất ≥120 phút, chưa check-in, mock refund qua Payment Service | Cancellation/payments |
-| D-08 | ACCEPTED | Phạm vi guest booking | Guest booking bằng email + random guest access token (chỉ lưu hash) | Auth/booking |
+| D-08 | ACCEPTED — REVISED | Phạm vi đặt vé Customer (Member-Only) | **Member-Only booking** ở MVP: khách vãng lai xem phim/suất/ghế công khai, nhưng bắt buộc đăng nhập (Customer JWT) khi giữ ghế (`POST /seat-holds`) và đặt vé (`POST /bookings`); xác thực email qua **OTP 6 chữ số** (không truyền OTP qua URL). Guest booking giữ ở tầng DB/schema nhưng không mở ở customer flow MVP. | Auth/booking/UI |
 | D-09 | ACCEPTED | Payment mock | Payment Service sở hữu mock adapter + webhook HMAC; verify signature/replay/idempotency | Webhook/integration |
 | D-10 | ACCEPTED | QR admission window | QR check-in từ -30 đến +30 phút tính từ starts_at | Check-in |
 | D-11 | ACCEPTED | Buffer phòng giữa 2 suất | Buffer phòng 15 phút giữa các suất | Showtime validation |
@@ -46,5 +46,5 @@ Bộ tài liệu dùng các nhãn: `SOURCE` = rõ trong đề, `PROPOSED` = phư
 
 - **Ngày:** 2026-11-18 (Asia/Ho_Chi_Minh).
 - **Quyết định giữ nguyên:** D-05, D-06, D-07, D-08, D-09, D-10, D-11, D-12, D-13, D-14, D-15, D-18.
-- **Quyết định cập nhật:** D-04 (`ACCEPTED — REVISED` — chuyển từ 5 services sang 3 services: Core, Payment, Notification).
+- **Quyết định cập nhật:** D-04 (`ACCEPTED — REVISED` — chuyển từ 5 services sang 3 services: Core, Payment, Notification), D-08 (`ACCEPTED — REVISED` — Member-Only customer booking + OTP 6 chữ số không qua URL; Promotions ngoài phạm vi MVP).
 - **Lưu ý:** ACCEPTED là duyệt thiết kế và khung dự án (scaffolding), không khẳng định tính năng nghiệp vụ đã triển khai hoàn chỉnh.

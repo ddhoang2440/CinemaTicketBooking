@@ -95,7 +95,7 @@ describe('CA-01 — Catalog & Cinema Migrations (TV2)', () => {
         path.join(MIGRATIONS_DIR, '20261122160000_create_movies_table.ts'),
         'utf-8',
       );
-      expect(content).toContain("table\n      .uuid('id')");
+      expect(content.replace(/\r\n/g, '\n')).toContain("table\n      .uuid('id')");
       expect(content).toContain('gen_random_uuid()');
       expect(content).not.toContain('uuid_generate_v4()');
     });

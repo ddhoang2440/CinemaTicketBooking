@@ -8,8 +8,8 @@
 |---|---|---|
 | R-01 | Customer chỉ xem/sửa booking và profile của mình; Staff/Manager chỉ thao tác trong `cinema_scope`; Admin phạm vi toàn hệ thống | 403 hoặc 404 an toàn |
 | R-02 | Backend validate role và resource ownership trên mọi endpoint nhạy cảm | 403 |
-| R-03 | Email được chuẩn hóa khi đăng ký; xác minh trước khi kích hoạt customer | 400/409 |
-| P-01 | Guest booking dùng email và guest access token ngẫu nhiên, chỉ lưu hash ở `core.bookings`; không cho tra cứu tùy tiện theo email (D-08) | 401/403 |
+| R-03 | Email được chuẩn hóa khi đăng ký; xác minh qua **OTP 6 chữ số** (TTL 15 phút, chỉ lưu hash, không truyền OTP qua URL/logs) trước khi kích hoạt customer | 400/409 |
+| P-01 | **Member-Only Booking (`D-08 ACCEPTED — REVISED`)**: Khách vãng lai chỉ xem phim/suất/ghế; bắt buộc xác thực Customer JWT khi giữ ghế/đặt vé; Promotions ngoài phạm vi MVP | 401/403 |
 
 ## 2. Rạp, phòng và lịch chiếu (`core-service`: `movies`, `cinemas`, `auditoriums`, `seats`, `showtimes`)
 
@@ -37,7 +37,7 @@
 
 | ID | Rule | Chi tiết |
 |---|---|---|
-| R-12 | Booking tạo từ hold còn hiệu lực; số tiền VND tính server-side | 400/403/409/410 |
+| R-12 | Booking tạo từ hold còn hiệu lực (`bookings.expires_at = hold.expires_at`); số tiền integer VND tính server-side; booking hết hạn khi hold hết hạn (`409 HOLD_EXPIRED`) | 400/403/409/410 |
 | R-13 | Chỉ phát hành vé (`core.tickets`) sau khi Payment Service xác nhận thanh toán và Core Service hoàn tất `core.seat_allocations` | `confirmed` mới có QR |
 | R-14 | `payment-service` phải xác minh HMAC SHA-256 trên raw body webhook, kiểm tra timestamp/replay guard và idempotency | Không tin trạng thái thanh toán từ trình duyệt (D-09) |
 | R-15 | Một `provider_event_id` chỉ xử lý một lần tại `payment.payment_events` | Tránh cấp vé trùng |

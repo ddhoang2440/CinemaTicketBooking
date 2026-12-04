@@ -1,10 +1,9 @@
 import type { ModuleDescriptor } from '../../common/types/index.js';
 
 /**
- * Module Boundary Placeholder: seats
+ * Module Boundary: seats
  * Owner: TV2
- * Responsibility: Physical seat map and couple-seat pair integrity (D-15)
- * Note: Do not implement business logic during project scaffolding.
+ * Responsibility: Physical seat map, couple-seat pair integrity (D-15), and showtime seat availability
  */
 export const SEATS_MODULE: ModuleDescriptor = {
   moduleName: 'seats',
@@ -12,3 +11,10 @@ export const SEATS_MODULE: ModuleDescriptor = {
   service: 'core-service',
   schema: 'core',
 };
+
+export * from './seats.validators.js';
+export * from './seats.repository.js';
+export * from './seats.service.js';
+export * from './seats.controller.js';
+export { seatsRouter } from './seats.routes.js';
+export * from './seats.types.js';

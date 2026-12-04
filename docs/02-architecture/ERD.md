@@ -25,18 +25,19 @@ Theo quyết định **D-04 (`ACCEPTED — REVISED`)**, một PostgreSQL 17 duy 
 
 | Bảng (`core.*`) | PK | Các cột đáng chú ý | Ràng buộc |
 |---|---|---|---|
-| `users` | `id` | `email`, `password_hash`, `full_name`, `status`, `verified_at` | unique normalized email |
+| `users` | `id` | `email`, `password_hash`, `full_name`, `phone` nullable, `status`, `is_verified`, `verified_at` | unique normalized email |
 | `roles` | `id` | `code` (`customer/staff/manager/admin`) | unique code |
 | `user_roles` | `id` | `user_id`, `role_id`, `cinema_id` nullable | unique scoped association |
 | `refresh_sessions` | `id` | `user_id`, `token_hash`, `expires_at`, `revoked_at`, `rotated_from` | hash-only, rotation |
-| `email_verifications` | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash |
+| `email_verifications` | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash (OTP 6 chữ số) |
+| `password_resets` *(Đã có ở ID-01)* | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash (OTP 6 chữ số) |
 
 #### Module Movies, Cinemas, Auditoriums & Seats (TV2)
 
 | Bảng (`core.*`) | PK | Các cột đáng chú ý | Ràng buộc |
 |---|---|---|---|
-| `movies` | `id` | `title`, `synopsis`, `duration_min`, `age_rating`, `poster_url`, `status` | `duration_min > 0` |
-| `cinemas` | `id` | `name`, `address`, `city`, `status` | `name + address` indexed |
+| `movies` | `id` | `title`, `synopsis`, `duration_min`, `age_rating`, `poster_url`, `backdrop_url`, `genre TEXT[]` *(TV2)*, `director`, `cast_members TEXT[]` *(TV2)*, `trailer_url`, `status` | `duration_min > 0`; `GIN(genre)` exact array filter |
+| `cinemas` | `id` | `name`, `address`, `city`, `phone`, `latitude`, `longitude` *(TV2)*, `status` | `name + address` indexed; `chk_cinemas_coordinates` reject partial NULL |
 | `auditoriums` | `id` | `cinema_id`, `name`, `supported_formats`, `status` | `unique(cinema_id, name)` |
 | `seat_pairs` | `id` | `auditorium_id`, `created_at` | `unique(id, auditorium_id)` (D-15) |
 | `seats` | `id` | `auditorium_id`, `row_label`, `seat_number`, `seat_type`, `couple_pair_id` nullable, `is_active` | `unique(auditorium_id, row_label, seat_number)`; couple pair đúng 2 ghế |
@@ -45,7 +46,7 @@ Theo quyết định **D-04 (`ACCEPTED — REVISED`)**, một PostgreSQL 17 duy 
 
 | Bảng (`core.*`) | PK | Các cột đáng chú ý | Ràng buộc |
 |---|---|---|---|
-| `showtimes` | `id` | `movie_id`, `auditorium_id`, `starts_at`, `ends_at`, `format`, `state`, `cinema_id` | `ends_at > starts_at`; prevent overlap + 15m buffer (D-11) |
+| `showtimes` | `id` | `movie_id`, `auditorium_id`, `starts_at`, `ends_at`, `format`, `subtitle_type` nullable (`subtitled`/`dubbed`/`original`), `state`, `cinema_id` | `ends_at > starts_at`; `chk_showtimes_subtitle_type`; prevent overlap + 15m buffer (D-11); existing rows keep `NULL` |
 | `ticket_prices` | `id` | `showtime_id`, `seat_type`, `amount_vnd` | `unique(showtime_id, seat_type)` |
 | `seat_hold_groups` | `id` | `showtime_id`, `owner_ref`, `expires_at`, `status`, `idempotency_key` | hold lifecycle (TTL 300s, D-05) |
 | `seat_holds` | `id` | `hold_group_id`, `showtime_id`, `seat_id`, `expires_at`, `status` | partial unique active holds |

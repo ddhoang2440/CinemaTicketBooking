@@ -12,14 +12,14 @@
 
 ## 2. Test Pyramid và Ownership (5 Thành viên trên 3 Dịch vụ)
 
-| Layer | Công cụ | Người chịu trách nhiệm | Phải có |
-|---|---|---|---|
-| Unit | Vitest | Mọi TV (TV1–TV5) | Validation, business rules, tính giá VND, kiểm tra cặp ghế đôi |
-| API Integration | Vitest + Supertest + PostgreSQL | TV1–TV5 trên `core-service`; TV4 trên `payment-service`; TV5 trên `notification-service` | CRUD, auth/scope, transaction giữ/phân bổ ghế, webhook HMAC, hoàn tiền, gửi thông báo |
-| Component | React Testing Library | Mọi TV | Form, seat map, loading/error/empty states |
-| E2E | Playwright | TV5 điều phối, tất cả review | 5 business flows trên Docker Compose |
-| Security | Vitest/Supertest + checklist | TV1 điều phối | SEC-01..15 |
-| Load/Performance | autocannon, Lighthouse | TV5 + TV3 | endpoint SLA (`<200ms` list, `<100ms` seats), bundle `≤250KB` gzip |
+| Layer            | Công cụ                         | Người chịu trách nhiệm                                                                   | Phải có                                                                               |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Unit             | Vitest                          | Mọi TV (TV1–TV5)                                                                         | Validation, business rules, tính giá VND, kiểm tra cặp ghế đôi                        |
+| API Integration  | Vitest + Supertest + PostgreSQL | TV1–TV5 trên `core-service`; TV4 trên `payment-service`; TV5 trên `notification-service` | CRUD, auth/scope, transaction giữ/phân bổ ghế, webhook HMAC, hoàn tiền, gửi thông báo |
+| Component        | React Testing Library           | Mọi TV                                                                                   | Form, seat map, loading/error/empty states                                            |
+| E2E              | Playwright                      | TV5 điều phối, tất cả review                                                             | 5 business flows trên Docker Compose                                                  |
+| Security         | Vitest/Supertest + checklist    | TV1 điều phối                                                                            | SEC-01..15                                                                            |
+| Load/Performance | autocannon, Lighthouse          | TV5 + TV3                                                                                | endpoint SLA (`<200ms` list, `<100ms` seats), bundle `≤250KB` gzip                    |
 
 ## 3. Performance Measurement Protocol
 
@@ -45,3 +45,11 @@ npm run test:e2e
 
 `bo01-migrations.integration.test.ts` (core-service) và `payment-migrations.integration.test.ts` (payment-service) chạy trên PostgreSQL thật. Đặt `BO01_TEST_DATABASE_URL` (hoặc fallback `PAYMENT_TEST_DATABASE_URL` / `SH01_TEST_DATABASE_URL`) là URL của role có quyền CREATEDB (database bất kỳ), ví dụ `postgresql://cinema_user:...@localhost:5432/postgres`; mỗi suite tự tạo rồi xoá database riêng của nó. Không đặt biến này thì các suite này được skip, không fail.
 Suite core cần toàn bộ migration của `core-service` (Auth, CA-01, SH-01, BO-01) áp dụng được trên database trống; nếu không, suite sẽ FAIL chứ không skip.
+
+### Auth API integration test (ID-02)
+
+`backend/core-service/tests/auth.api.integration.test.ts` chạy toàn bộ auth API trên PostgreSQL thật: suite tự tạo database `auth_api_*`, chạy migrations và seed role, sau đó xóa database đó khi kết thúc. Cấu hình `AUTH_TEST_DATABASE_URL` (hoặc dùng `BO01_TEST_DATABASE_URL` / `SH01_TEST_DATABASE_URL`) bằng URL của PostgreSQL role có quyền `CREATEDB`. Suite không fallback sang `DATABASE_URL`, để tránh ghi hoặc xóa dữ liệu trong database ứng dụng.
+
+Đăng ký phát mã xác thực 6 chữ số; Core chỉ lưu HMAC hash và mã hết hạn sau 15 phút. Endpoint xác thực nhận `verificationCode`. Integration test kiểm tra các hành vi này cùng luồng register/verify/login/refresh/logout.
+
+Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/auth.api.integration.test.ts`. Nếu không có test database URL, suite được skip. Core API, auth service và database không bị mock; chỉ outbound HTTP tới Notification Service được stub để test không gửi email thật.
