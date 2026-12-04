@@ -58,14 +58,16 @@ export function signAccessToken(options: SignAccessTokenOptions): string {
   const secret = options.secret ?? env.JWT_SECRET;
 
   const header = { alg: 'HS256', typ: 'JWT' };
-  const payload: AccessTokenClaims = {
+  const payload: AccessTokenClaims & { userId: string; role: UserRole } = {
     iss: options.issuer ?? env.JWT_ISSUER,
     sub: options.sub,
+    userId: options.sub,
     aud: options.audience ?? env.JWT_AUDIENCE,
     iat: now,
     exp: now + expiresIn,
     ...(options.email ? { email: options.email } : {}),
     roles: options.roles,
+    role: options.roles[0]!,
     ...(options.cinemaId !== undefined ? { cinemaId: options.cinemaId } : {}),
   };
 
@@ -122,11 +124,25 @@ export function verifyAccessToken(
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid access token signature.');
   }
 
-  let payload: Partial<AccessTokenClaims>;
+  let payload: Partial<AccessTokenClaims> & {
+    userId?: unknown;
+    role?: unknown;
+    type?: unknown;
+    tokenType?: unknown;
+  };
   try {
-    payload = JSON.parse(base64UrlDecode(encodedPayload)) as Partial<AccessTokenClaims>;
+    payload = JSON.parse(base64UrlDecode(encodedPayload)) as Partial<AccessTokenClaims> & {
+      userId?: unknown;
+      role?: unknown;
+      type?: unknown;
+      tokenType?: unknown;
+    };
   } catch {
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid access token payload.');
+  }
+
+  if (payload.type === 'refresh' || payload.tokenType === 'refresh') {
+    throw new AppError(401, 'UNAUTHORIZED', 'Refresh tokens cannot authenticate API requests.');
   }
 
   const expectedIssuer = options.expectedIssuer ?? env.JWT_ISSUER;
@@ -139,8 +155,21 @@ export function verifyAccessToken(
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid access token audience.');
   }
 
-  if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
+  const sub =
+    typeof payload.sub === 'string' && payload.sub.length > 0
+      ? payload.sub
+      : typeof payload.userId === 'string' && payload.userId.length > 0
+        ? payload.userId
+        : null;
+  if (!sub) {
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid access token subject.');
+  }
+  if (
+    typeof payload.sub === 'string' &&
+    typeof payload.userId === 'string' &&
+    payload.sub !== payload.userId
+  ) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Conflicting access token subject.');
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -148,15 +177,23 @@ export function verifyAccessToken(
     throw new AppError(401, 'UNAUTHORIZED', 'Access token has expired.');
   }
 
-  if (
-    !Array.isArray(payload.roles) ||
-    payload.roles.length === 0 ||
-    !payload.roles.every((role) => typeof role === 'string' && VALID_ROLES.has(role as UserRole))
-  ) {
+  const roles: UserRole[] | null =
+    Array.isArray(payload.roles) &&
+    payload.roles.length > 0 &&
+    payload.roles.every((role) => typeof role === 'string' && VALID_ROLES.has(role as UserRole))
+      ? payload.roles
+      : typeof payload.role === 'string' && VALID_ROLES.has(payload.role as UserRole)
+        ? [payload.role as UserRole]
+        : null;
+  if (!roles) {
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid access token roles.');
   }
 
-  return payload as AccessTokenClaims;
+  return {
+    ...(payload as AccessTokenClaims),
+    sub,
+    roles,
+  };
 }
 
 function extractBearerToken(req: Request): string {
@@ -179,6 +216,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     const claims = verifyAccessToken(token);
     const user: AuthenticatedUser = {
       id: claims.sub,
+      role: claims.roles[0],
       roles: claims.roles,
       ...(claims.email ? { email: claims.email } : {}),
       ...(claims.cinemaId !== undefined ? { cinemaId: claims.cinemaId } : {}),

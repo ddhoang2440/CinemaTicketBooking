@@ -239,6 +239,7 @@ describe('M0 Foundation — Unit Tests (env, validators, pgErrors, auth/RBAC/ser
         DATABASE_URL: 'postgresql://user:strong_prod_pw_123@db:5432/cinema',
         JWT_SECRET: 'prod_user_jwt_secret_at_least_32_bytes_long',
         SERVICE_JWT_SECRET: 'prod_service_jwt_secret_at_least_32_bytes_long',
+        QR_TOKEN_SECRET: 'prod_qr_token_secret_at_least_32_bytes_long',
       });
       expect(validProd.NODE_ENV).toBe('production');
       expect(validProd.SERVICE_JWT_AUDIENCE).toBe('core-service');

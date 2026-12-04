@@ -47,9 +47,9 @@ export function createApp(deps: CoreAppDependencies = {}): Express {
       credentials: true,
     }),
   );
+  app.use(requestIdMiddleware);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use(requestIdMiddleware);
 
   // Infrastructure health endpoints (/health, /health/live, /health/ready & /api/v1/health/*)
   app.use('/health', healthRouter);

@@ -251,6 +251,16 @@ function parseGuestSession(req: Request): GuestAuthContext | null {
   };
 }
 
+function toAuthenticatedUser(auth: UserAuthContext) {
+  return {
+    id: auth.userId,
+    email: auth.email,
+    ...(auth.roles[0] ? { role: auth.roles[0] } : {}),
+    roles: auth.roles,
+    cinemaId: auth.cinemaIds[0] ?? null,
+  };
+}
+
 export async function requireAuth(
   req: Request,
   _res: Response,
@@ -261,7 +271,9 @@ export async function requireAuth(
     if (!token) {
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
     }
-    req.auth = await verifyUserAccessToken(token);
+    const userAuth = await verifyUserAccessToken(token);
+    req.auth = userAuth;
+    req.user = toAuthenticatedUser(userAuth);
     next();
   } catch (err) {
     next(err);
@@ -276,7 +288,9 @@ export async function optionalAuth(
   try {
     const token = extractBearerToken(req);
     if (token !== null) {
-      req.auth = await verifyUserAccessToken(token);
+      const userAuth = await verifyUserAccessToken(token);
+      req.auth = userAuth;
+      req.user = toAuthenticatedUser(userAuth);
       next();
       return;
     }
@@ -297,7 +311,9 @@ export async function requireActorOrGuest(
   try {
     const token = extractBearerToken(req);
     if (token !== null) {
-      req.auth = await verifyUserAccessToken(token);
+      const userAuth = await verifyUserAccessToken(token);
+      req.auth = userAuth;
+      req.user = toAuthenticatedUser(userAuth);
       next();
       return;
     }

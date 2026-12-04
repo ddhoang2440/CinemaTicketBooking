@@ -184,7 +184,12 @@ export async function loginUser(data: LoginInput): Promise<{
   }
 
   const rawRefreshToken = generateRandomToken();
-  const accessToken = signAccessToken({ userId: user.id, role: role.code });
+  const accessToken = signAccessToken({
+    userId: user.id,
+    role: role.code,
+    cinemaId: user.cinema_id ?? null,
+    email: user.email,
+  });
   await db('refresh_sessions').insert({
     user_id: user.id,
     token_hash: hashToken(rawRefreshToken),
@@ -292,7 +297,12 @@ export async function refreshSession(rawRefreshToken: string): Promise<{
 
     return {
       kind: 'rotated',
-      accessToken: signAccessToken({ userId: user.id, role: role.code }),
+      accessToken: signAccessToken({
+        userId: user.id,
+        role: role.code,
+        cinemaId: user.cinema_id ?? null,
+        email: user.email,
+      }),
       rawRefreshToken: nextRawRefreshToken,
     };
   });

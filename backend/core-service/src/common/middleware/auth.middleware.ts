@@ -41,7 +41,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   }
 
   req.user = {
-    id: claims.userId,
+    id: claims.sub,
     role: claims.role,
     cinemaId: claims.cinemaId,
   };
