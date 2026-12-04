@@ -160,6 +160,7 @@ describe.skipIf(!adminUrl)('TV3 Showtime Metadata & Seat Availability (PG17)', (
     const pausedDetail = await request(app).get(`/api/v1/showtimes/${legacyShowtime.id}`);
     expect(pausedDetail.status).toBe(200);
     expect(pausedDetail.body.data.availableSeatsCount).toBe(0);
+    expect(pausedDetail.body.data.isSoldOut).toBe(false);
 
     const pausedSeatsRes = await request(app).get(`/api/v1/showtimes/${legacyShowtime.id}/seats`);
     expect(pausedSeatsRes.status).toBe(200);

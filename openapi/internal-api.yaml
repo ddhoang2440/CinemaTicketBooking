@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Cinema Internal Service REST API (3-Service Architecture: Core, Payment, Notification)
+  title: "Cinema Internal Service REST API (3-Service Architecture: Core, Payment, Notification)"
   version: 0.4.0
   description: >
     Signed service JWT only (D-13). Defines internal service-to-service contracts between

@@ -30,7 +30,7 @@ Theo quyết định **D-04 (`ACCEPTED — REVISED`)**, một PostgreSQL 17 duy 
 | `user_roles` | `id` | `user_id`, `role_id`, `cinema_id` nullable | unique scoped association |
 | `refresh_sessions` | `id` | `user_id`, `token_hash`, `expires_at`, `revoked_at`, `rotated_from` | hash-only, rotation |
 | `email_verifications` | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash (OTP 6 chữ số) |
-| `password_resets` *(TV1 planned)* | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash (OTP 6 chữ số) |
+| `password_resets` *(Đã có ở ID-01)* | `id` | `user_id`, `token_hash`, `expires_at`, `consumed_at` | one-use hash (OTP 6 chữ số) |
 
 #### Module Movies, Cinemas, Auditoriums & Seats (TV2)
 
