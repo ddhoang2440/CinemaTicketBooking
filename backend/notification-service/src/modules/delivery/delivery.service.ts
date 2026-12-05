@@ -22,6 +22,14 @@ function isPgUniqueViolation(err: unknown): boolean {
   );
 }
 
+function getPersistedPayload(request: SendNotificationRequest): Record<string, unknown> {
+  const payload = { ...(request.payload ?? {}) };
+  if (request.templateCode === 'password_reset') {
+    delete payload.resetUrl;
+  }
+  return payload;
+}
+
 export class DeliveryService {
   private readonly maxAttempts: number;
 
@@ -92,7 +100,7 @@ export class DeliveryService {
           recipientEmail: request.recipientEmail,
           bookingId: request.bookingId,
           paymentId: request.paymentId,
-          payload: request.payload,
+          payload: getPersistedPayload(request),
           status: 'queued',
         });
       } catch (err) {

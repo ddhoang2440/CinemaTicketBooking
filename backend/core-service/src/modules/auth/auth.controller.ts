@@ -45,6 +45,54 @@ export async function verifyEmail(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export async function resendVerification(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await authService.resendVerificationEmail(req.body.email);
+    res.status(200).json({
+      data: { message: 'Nếu tài khoản cần xác thực tồn tại, mã xác thực sẽ được gửi đến email đó.' },
+      meta: { requestId: req.requestId },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forgotPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await authService.requestPasswordReset(req.body.email);
+    res.status(200).json({
+      data: { message: 'Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi đến email đó.' },
+      meta: { requestId: req.requestId },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await authService.resetPassword(req.body.token, req.body.password);
+    res.status(200).json({
+      data: { message: 'Mật khẩu đã được đặt lại. Vui lòng đăng nhập.' },
+      meta: { requestId: req.requestId },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { accessToken, rawRefreshToken, user } = await authService.loginUser(req.body);
