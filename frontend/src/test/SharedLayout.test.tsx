@@ -102,6 +102,20 @@ describe('CINEMAHUB Shared Layout & Brand Components', () => {
     rerender(
       <MemoryRouter initialEntries={['/admin/checkins']}>
         <AdminLayout
+          user={{ id: 'c-1', fullName: 'Customer', email: 'c@cinema.vn', role: 'customer' }}
+        >
+          <div>Staff View</div>
+        </AdminLayout>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('heading', { name: /Khu vực dành cho Nhân viên \/ Quản trị viên/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Soát vé QR' })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter initialEntries={['/admin/checkins']}>
+        <AdminLayout
           user={{ id: 's-1', fullName: 'Staff Q1', email: 's@cinema.vn', role: 'staff' }}
         >
           <div>Staff View</div>

@@ -2,7 +2,7 @@ import { ChevronDown, LogOut, Menu, Search, ShieldCheck, Ticket, UserRound, X } 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/brand/BrandLogo';
-import { useAuth, type AuthUser } from '@/lib/auth/AuthContext';
+import { useAuth, type AuthUser } from '@/lib/auth/useAuth';
 import { cn } from '@/lib/utils/cn';
 
 const NAV_ITEMS = [
@@ -39,6 +39,8 @@ export function Header({ user: userProp, onLogout, onSearch }: HeaderProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
 
   const isPathActive = (target: string) =>
     location.pathname === target || location.pathname.startsWith(`${target}/`);
@@ -52,8 +54,14 @@ export function Header({ user: userProp, onLogout, onSearch }: HeaderProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setAccountOpen(false);
-        setMobileOpen(false);
+        if (accountOpen) {
+          setAccountOpen(false);
+          accountBtnRef.current?.focus();
+        }
+        if (mobileOpen) {
+          setMobileOpen(false);
+          mobileMenuBtnRef.current?.focus();
+        }
         setMobileSearchOpen(false);
       }
     };
@@ -68,7 +76,7 @@ export function Header({ user: userProp, onLogout, onSearch }: HeaderProps) {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onClickOutside);
     };
-  }, []);
+  }, [accountOpen, mobileOpen]);
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -168,6 +176,7 @@ export function Header({ user: userProp, onLogout, onSearch }: HeaderProps) {
 
               <div className="relative" ref={accountMenuRef}>
                 <button
+                  ref={accountBtnRef}
                   type="button"
                   onClick={() => setAccountOpen((v) => !v)}
                   aria-expanded={accountOpen}
@@ -253,6 +262,7 @@ export function Header({ user: userProp, onLogout, onSearch }: HeaderProps) {
 
           {/* Mobile Hamburger Button */}
           <button
+            ref={mobileMenuBtnRef}
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}

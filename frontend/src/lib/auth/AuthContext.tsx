@@ -1,23 +1,10 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { UserRole } from '@cinema/shared-types';
+import { API_BASE_URL } from '@/lib/api/client';
 import { tokenStorage } from '@/lib/auth/tokenStorage';
+import { AuthContext, type AuthContextValue, type AuthUser } from '@/lib/auth/useAuth';
 
-export interface AuthUser {
-  id: string;
-  fullName: string;
-  email: string;
-  role: UserRole;
-  cinemaId?: string | null;
-}
-
-export interface AuthContextValue {
-  user: AuthUser | null;
-  isAuthenticated: boolean;
-  setSessionUser: (user: AuthUser | null, accessToken?: string | null) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+export type { AuthUser, AuthContextValue };
 
 function parseJwtUser(token: string | null): AuthUser | null {
   if (!token) return null;
@@ -76,6 +63,13 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const logout = useCallback(() => {
     tokenStorage.clearAccessToken();
     setUser(null);
+    // Best-effort revoke HttpOnly refresh session cookie on core-service
+    if (typeof fetch === 'function') {
+      void fetch(`${API_BASE_URL}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => {});
+    }
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -90,17 +84,3 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    return {
-      user: null,
-      isAuthenticated: false,
-      setSessionUser: () => {},
-      logout: () => {},
-    };
-  }
-  return ctx;
-}
-
