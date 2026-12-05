@@ -2,11 +2,21 @@
 
 @layer base {
   :root {
-    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --cinema-cream: #fff9f3;
+    --cinema-cream-muted: #f2dfca;
+    --cinema-espresso: #261305;
+    --cinema-espresso-border: #4a2b13;
+    --cinema-orange: #d56301;
+    --cinema-cta-orange: #b85200;
+    --cinema-amber: #f4b057;
   }
 
+  html,
   body {
     font-family: var(--font-sans);
+    background-color: var(--cinema-cream);
+    color: var(--cinema-espresso);
+    overflow-x: clip;
   }
 }
-
