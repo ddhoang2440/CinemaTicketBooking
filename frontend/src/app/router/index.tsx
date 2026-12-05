@@ -6,6 +6,14 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { BookingLayout } from '@/components/layout/BookingLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  ProfilePage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '@/features/auth';
 
 export const routes: RouteObject[] = [
   {
@@ -17,16 +25,18 @@ export const routes: RouteObject[] = [
       { path: 'cinemas', element: <FeaturePendingPage title="Hệ thống Rạp chiếu" owner="TV2" /> },
       { path: 'showtimes', element: <FeaturePendingPage title="Lịch chiếu phim" owner="TV3" /> },
       { path: 'my-tickets', element: <FeaturePendingPage title="Vé của tôi" owner="TV4" /> },
-      { path: 'profile', element: <FeaturePendingPage title="Hồ sơ tài khoản" owner="TV1" /> },
+      { path: 'profile', element: <ProfilePage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
   {
     element: <AuthLayout />,
     children: [
-      { path: 'login', element: <FeaturePendingPage title="Đăng nhập thành viên" owner="TV1" /> },
-      { path: 'register', element: <FeaturePendingPage title="Đăng ký thành viên" owner="TV1" /> },
-      { path: 'verify-email', element: <FeaturePendingPage title="Xác thực email OTP" owner="TV1" /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
     ],
   },
   {
