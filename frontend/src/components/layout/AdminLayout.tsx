@@ -1,4 +1,4 @@
-import { BarChart3, CalendarClock, Film, LogOut, MapPin, Menu, ScanLine, X } from 'lucide-react';
+import { BarChart3, CalendarClock, Film, LogOut, MapPin, Menu, ScanLine, Users, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '@/components/brand/BrandLogo';
@@ -17,6 +17,7 @@ const ADMIN_NAV = [
   { label: 'Quản lý Phim', to: '/admin/movies', icon: Film, roles: ['manager', 'admin'] },
   { label: 'Rạp & Phòng chiếu', to: '/admin/cinemas', icon: MapPin, roles: ['manager', 'admin'] },
   { label: 'Báo cáo doanh thu', to: '/admin/reports', icon: BarChart3, roles: ['manager', 'admin'] },
+  { label: 'Nhân viên rạp', to: '/admin/staff', icon: Users, roles: ['manager', 'admin'] },
 ] as const;
 
 export function AdminLayout({ user: userProp, onLogout, children }: AdminLayoutProps) {

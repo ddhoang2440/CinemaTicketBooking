@@ -2415,6 +2415,37 @@ paths:
                     $ref: '#/components/schemas/CheckinVerification'
                 required:
                 - data
+  /checkins/showtimes/{showtimeId}/attendees:
+    get:
+      tags:
+      - Checkins
+      operationId: listShowtimeAttendees
+      summary: Staff xem danh sách khán giả theo suất chiếu và rạp được phân công (SCRUM-50)
+      parameters:
+      - name: showtimeId
+        in: path
+        required: true
+        schema: *id001
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách khán giả theo suất chiếu
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ShowtimeAttendeesData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /reports/tickets:
     get:
       tags:
@@ -3098,6 +3129,57 @@ components:
           type: boolean
         reason:
           type: string
+    ShowtimeAttendeesData:
+      type: object
+      required:
+      - showtime
+      - attendees
+      properties:
+        showtime:
+          type: object
+          properties:
+            id: *id001
+            cinema_id: *id001
+            cinema_name:
+              type: string
+            auditorium_name:
+              type: string
+            movie_title:
+              type: string
+            starts_at:
+              type: string
+              format: date-time
+            state:
+              type: string
+        attendees:
+          type: array
+          items:
+            type: object
+            required:
+            - ticketId
+            - bookingCode
+            - customerName
+            - seatLabel
+            - ticketStatus
+            properties:
+              ticketId: *id001
+              bookingCode:
+                type: string
+              customerName:
+                type: string
+              customerEmail:
+                type: string
+                format: email
+              seatLabel:
+                type: string
+              seatType:
+                type: string
+              ticketStatus:
+                type: string
+              checkedInAt:
+                type: string
+                format: date-time
+                nullable: true
   responses:
     Unauthorized:
       description: Unauthorized

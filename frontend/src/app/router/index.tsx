@@ -1,11 +1,27 @@
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { HomePage } from '@/App';
 import { FeaturePendingPage } from '@/components/feedback/FeaturePendingPage';
+import { LoadingState } from '@/components/feedback/LoadingState';
 import { NotFoundPage } from '@/components/feedback/NotFoundPage';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { BookingLayout } from '@/components/layout/BookingLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
+
+const CheckinPage = lazy(() =>
+  import('@/features/checkins/CheckinPage').then((m) => ({ default: m.CheckinPage })),
+);
+const ReportsDashboardPage = lazy(() =>
+  import('@/features/reports/ReportsDashboardPage').then((m) => ({
+    default: m.ReportsDashboardPage,
+  })),
+);
+const StaffManagementPage = lazy(() =>
+  import('@/features/reports/StaffManagementPage').then((m) => ({
+    default: m.StaffManagementPage,
+  })),
+);
 
 export const routes: RouteObject[] = [
   {
@@ -41,12 +57,34 @@ export const routes: RouteObject[] = [
     path: 'admin',
     element: <AdminLayout />,
     children: [
-      { index: true, element: <FeaturePendingPage title="Bảng điều khiển vận hành" owner="TV5" /> },
-      { path: 'checkins', element: <FeaturePendingPage title="Soát vé QR" owner="TV5" /> },
+      { index: true, element: <Navigate to="/admin/checkins" replace /> },
+      {
+        path: 'checkins',
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <CheckinPage />
+          </Suspense>
+        ),
+      },
       { path: 'showtimes', element: <FeaturePendingPage title="Quản lý Lịch chiếu & Giá vé" owner="TV3" /> },
       { path: 'movies', element: <FeaturePendingPage title="Quản lý Phim" owner="TV2" /> },
       { path: 'cinemas', element: <FeaturePendingPage title="Quản lý Rạp & Phòng chiếu" owner="TV2" /> },
-      { path: 'reports', element: <FeaturePendingPage title="Báo cáo Doanh thu & Lấp đầy" owner="TV5" /> },
+      {
+        path: 'reports',
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <ReportsDashboardPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'staff',
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <StaffManagementPage />
+          </Suspense>
+        ),
+      },
     ],
   },
 ];
