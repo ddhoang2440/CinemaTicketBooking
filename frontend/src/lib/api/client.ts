@@ -4,6 +4,10 @@ import { tokenStorage } from '@/lib/auth/tokenStorage';
 export const API_BASE_URL: string =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4001/api/v1';
 
+/** payment-service base URL (checkout, mock payment); apiFetch accepts absolute URLs. */
+export const PAYMENT_API_BASE_URL: string =
+  import.meta.env.VITE_PAYMENT_API_URL ?? 'http://localhost:4002/api/v1';
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -61,4 +65,3 @@ export async function apiFetch<T>(
 
   return (await response.json()) as ApiSuccessResponse<T>;
 }
-

@@ -1005,17 +1005,137 @@ paths:
                     type: object
                     required:
                     - paymentId
+                    - bookingId
                     - status
+                    - amountVnd
+                    - paymentUrl
                     properties:
                       paymentId:
                         type: string
                         format: uuid
+                      bookingId:
+                        type: string
+                        format: uuid
                       status:
                         type: string
-                        const: initiated
+                        enum:
+                        - initiated
+                        - succeeded
+                        - failed
+                        - refunded
+                      amountVnd:
+                        type: integer
+                        minimum: 0
                       paymentUrl:
                         type: string
                         format: uri
+        '200':
+          description: Idempotent replay (same booking and Idempotency-Key) returns the existing payment, same body as 201
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: BOOKING_NOT_FOUND (unknown booking or not owned by the caller)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: BOOKING_NOT_PAYABLE (booking is not pending_payment) or PAYMENT_ALREADY_SUCCEEDED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: HOLD_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: CORE_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - bearerAuth: []
+  /payments/{paymentId}/mock-complete:
+    post:
+      tags:
+      - Payments
+      operationId: mockCompletePayment
+      summary: Giả lập kết quả thanh toán (không có ở production); ký sự kiện như provider và đi qua cùng luồng xử lý webhook
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - outcome
+              properties:
+                outcome:
+                  type: string
+                  enum:
+                  - succeeded
+                  - failed
+      responses:
+        '200':
+          description: Outcome processed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - paymentId
+                    - paymentStatus
+                    - bookingStatus
+                    properties:
+                      paymentId:
+                        type: string
+                        format: uuid
+                      paymentStatus:
+                        type: string
+                        enum:
+                        - succeeded
+                        - failed
+                        - refunded
+                      bookingStatus:
+                        type: string
+                        description: confirmed, refund_pending (late payment, refunded) or payment_failed
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: PAYMENT_NOT_FOUND (unknown or not owned) or route disabled in production
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: CORE_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /payments/webhook:
     post:
       tags:
@@ -1056,9 +1176,55 @@ paths:
                   - failed
       responses:
         '200':
-          description: Event processed idempotently
+          description: Event processed idempotently (duplicate=true when the eventId was already handled)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - eventId
+                    - duplicate
+                    - paymentStatus
+                    properties:
+                      eventId:
+                        type: string
+                      duplicate:
+                        type: boolean
+                      paymentStatus:
+                        type: string
+                        enum:
+                        - initiated
+                        - succeeded
+                        - failed
+                        - refunded
+                      bookingStatus:
+                        type: string
+                        description: Present when core was called for this event
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: INVALID_SIGNATURE (missing or wrong signature, or timestamp outside 300 seconds)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: PAYMENT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: CORE_UNAVAILABLE; nothing was recorded, the provider should retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       security:
       - paymentWebhookHmac: []
   /checkins:
@@ -2405,7 +2571,7 @@ paths:
       tags:
       - Bookings
       operationId: myBookings
-      summary: "[PLANNED] Lịch sử booking Customer"
+      summary: Lịch sử booking của thành viên đã đăng nhập (mới nhất trước)
       security:
       - bearerAuth: []
       responses:
@@ -2419,9 +2585,11 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Booking'
+                      $ref: '#/components/schemas/BookingSummary'
                 required:
                 - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /bookings/lookup:
     get:
       tags:
@@ -2463,7 +2631,7 @@ paths:
       tags:
       - Bookings
       operationId: getBooking
-      summary: "[PLANNED] Chi tiết booking theo thành viên sở hữu"
+      summary: Chi tiết booking theo thành viên sở hữu (vé, QR khi hợp lệ, thanh toán)
       parameters:
       - name: bookingId
         in: path
@@ -2480,9 +2648,19 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/Booking'
+                    $ref: '#/components/schemas/BookingDetail'
                 required:
                 - data
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: BOOKING_NOT_FOUND (unknown id or not owned by the caller)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /bookings/{bookingId}/cancel:
     post:
       tags:
@@ -3088,6 +3266,201 @@ components:
               unitPriceVnd:
                 type: integer
                 minimum: 0
+    BookingSummary:
+      type: object
+      required:
+      - id
+      - bookingCode
+      - status
+      - totalVnd
+      - createdAt
+      - expiresAt
+      - showtime
+      - movie
+      - cinema
+      - auditorium
+      - seats
+      - ticketCount
+      - ticketStatuses
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookingCode:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending_payment
+          - confirmed
+          - payment_failed
+          - expired
+          - cancellation_pending
+          - cancelled
+        totalVnd:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        showtime:
+          type: object
+          required: [id, startsAt, endsAt, format]
+          properties:
+            id:
+              type: string
+              format: uuid
+            startsAt:
+              type: string
+              format: date-time
+            endsAt:
+              type: string
+              format: date-time
+            format:
+              type: string
+        movie:
+          type: object
+          required: [id, title, posterUrl]
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            posterUrl:
+              type: string
+              nullable: true
+        cinema:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        auditorium:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        seats:
+          type: array
+          items:
+            type: object
+            required: [seatId, label]
+            properties:
+              seatId:
+                type: string
+                format: uuid
+              label:
+                type: string
+                description: Row label + seat number, e.g. D5
+        ticketCount:
+          type: integer
+          minimum: 0
+        ticketStatuses:
+          type: array
+          items:
+            type: string
+            enum: [valid, used, cancelled]
+    BookingDetail:
+      allOf:
+      - $ref: '#/components/schemas/BookingSummary'
+      - type: object
+        required: [contact, seats, concessions, tickets, payment, cancellable]
+        properties:
+          contact:
+            type: object
+            required: [fullName, email, phone]
+            properties:
+              fullName:
+                type: string
+              email:
+                type: string
+              phone:
+                type: string
+                nullable: true
+          seats:
+            type: array
+            items:
+              type: object
+              required: [seatId, label, seatType, unitPriceVnd]
+              properties:
+                seatId:
+                  type: string
+                  format: uuid
+                label:
+                  type: string
+                seatType:
+                  type: string
+                  enum: [standard, vip, couple]
+                unitPriceVnd:
+                  type: integer
+          concessions:
+            type: array
+            items:
+              type: object
+              required: [concessionId, name, quantity, unitPriceVnd]
+              properties:
+                concessionId:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                quantity:
+                  type: integer
+                unitPriceVnd:
+                  type: integer
+          tickets:
+            type: array
+            items:
+              type: object
+              required: [id, seatId, seatLabel, status, qrCode]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                seatId:
+                  type: string
+                  format: uuid
+                seatLabel:
+                  type: string
+                status:
+                  type: string
+                  enum: [valid, used, cancelled]
+                qrCode:
+                  type: string
+                  nullable: true
+                  description: Present only when the ticket is valid and the booking is confirmed
+          payment:
+            nullable: true
+            type: object
+            required: [paymentId, method, status, amountVnd, processedAt]
+            properties:
+              paymentId:
+                type: string
+              method:
+                type: string
+                enum: [mock]
+              status:
+                type: string
+              amountVnd:
+                type: integer
+              processedAt:
+                type: string
+                format: date-time
+                nullable: true
+          cancellable:
+            type: boolean
+            description: Confirmed, showtime at least 120 minutes away and no ticket used
     Booking:
       type: object
       required:
