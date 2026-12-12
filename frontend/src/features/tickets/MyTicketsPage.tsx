@@ -5,13 +5,8 @@ import { Link } from 'react-router-dom';
 import { ApiClientError } from '@/lib/api/client';
 import { fetchMyBookings, type BookingSummary } from '@/features/bookings/api';
 import { errorMessage, formatShowtime, formatVnd } from '@/features/bookings/format';
-import {
-  inputClass,
-  Notice,
-  primaryButton,
-  secondaryButton,
-  Skeleton,
-} from '@/features/bookings/ui';
+import { inputClass, primaryButton, secondaryButton } from '@/features/bookings/styles';
+import { Notice, Skeleton } from '@/features/bookings/ui';
 import { cn } from '@/lib/utils/cn';
 
 /**

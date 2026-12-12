@@ -2,6 +2,7 @@ import { BarChart3, CalendarClock, Film, LogOut, MapPin, Menu, ScanLine, Users, 
 import { useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '@/components/brand/BrandLogo';
+import { LoadingState } from '@/components/feedback/LoadingState';
 import { useAuth, type AuthUser } from '@/lib/auth/useAuth';
 import { cn } from '@/lib/utils/cn';
 
@@ -80,7 +81,11 @@ export function AdminLayout({ user: userProp, onLogout, children }: AdminLayoutP
         </div>
       </header>
 
-      {isAuthorizedStaff ? (
+      {userProp === undefined && auth.isRestoringSession ? (
+        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-12 sm:px-6">
+          <LoadingState message="Đang khôi phục phiên quản trị..." />
+        </main>
+      ) : isAuthorizedStaff ? (
         <div className="mx-auto flex w-full max-w-[1280px] flex-1">
           <aside
             aria-label="Điều hướng vận hành"

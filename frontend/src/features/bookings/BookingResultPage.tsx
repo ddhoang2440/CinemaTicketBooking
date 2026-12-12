@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { fetchBooking, type BookingDetail } from './api';
 import { errorMessage, formatShowtime, formatVnd } from './format';
-import { Card, Notice, PageHeading, primaryButton, secondaryButton, Skeleton } from './ui';
+import { primaryButton, secondaryButton } from './styles';
+import { Card, Notice, PageHeading, Skeleton } from './ui';
 
 /**
  * Booking result: reports the authoritative booking outcome; never renders a QR code.

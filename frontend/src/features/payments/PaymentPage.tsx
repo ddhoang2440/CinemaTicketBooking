@@ -2,14 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { fetchBooking } from '@/features/bookings/api';
 import { errorMessage, formatVnd } from '@/features/bookings/format';
-import {
-  Card,
-  Notice,
-  PageHeading,
-  primaryButton,
-  secondaryButton,
-  Skeleton,
-} from '@/features/bookings/ui';
+import { primaryButton, secondaryButton } from '@/features/bookings/styles';
+import { Card, Notice, PageHeading, Skeleton } from '@/features/bookings/ui';
 import { mockComplete } from './api';
 
 /**

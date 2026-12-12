@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import type { AuthUser } from '@/lib/auth/useAuth';
+import { LocationProbe } from './LocationProbe';
 
 /**
  * Test helpers for the TV4 pages: providers, a location probe and a table-driven fetch mock.
@@ -17,17 +18,6 @@ export const testUser: AuthUser = {
   email: 'a@cinema.vn',
   role: 'customer',
 };
-
-function LocationProbe() {
-  const location = useLocation();
-  const state = location.state as { returnTo?: string } | null;
-  return (
-    <div data-testid="location">
-      {`${location.pathname}${location.search}`}
-      {state?.returnTo ? ` returnTo=${state.returnTo}` : ''}
-    </div>
-  );
-}
 
 export function renderPage(
   element: ReactElement,

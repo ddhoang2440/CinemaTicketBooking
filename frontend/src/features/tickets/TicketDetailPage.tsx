@@ -11,7 +11,8 @@ import {
   formatVnd,
   PAYMENT_STATUS_LABELS,
 } from '@/features/bookings/format';
-import { Card, Notice, primaryButton, secondaryButton, Skeleton } from '@/features/bookings/ui';
+import { primaryButton, secondaryButton } from '@/features/bookings/styles';
+import { Card, Notice, Skeleton } from '@/features/bookings/ui';
 import { cn } from '@/lib/utils/cn';
 
 /**

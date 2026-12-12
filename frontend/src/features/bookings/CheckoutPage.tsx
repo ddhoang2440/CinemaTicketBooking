@@ -16,7 +16,8 @@ import {
   fetchShowtimeSeats,
 } from './api';
 import { errorMessage, formatCountdown, formatShowtime, formatVnd } from './format';
-import { Card, inputClass, Notice, PageHeading, primaryButton, Skeleton } from './ui';
+import { inputClass, primaryButton } from './styles';
+import { Card, Notice, PageHeading, Skeleton } from './ui';
 
 /**
  * Checkout (member only): account info, concessions, mock payment method and server-priced summary.
@@ -47,8 +48,20 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // One key per checkout attempt: retries replay POST /bookings and POST /payments idempotently.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // One key per checkout attempt: retries & F5 reloads replay POST /bookings and POST /payments idempotently.
+  const [idempotencyKey] = useState(() => {
+    const fallback = crypto.randomUUID();
+    if (!holdId || typeof window === 'undefined') return fallback;
+    try {
+      const storageKey = `cinema_checkout_idem:${holdId}`;
+      const existing = window.sessionStorage.getItem(storageKey);
+      if (existing) return existing;
+      window.sessionStorage.setItem(storageKey, fallback);
+      return fallback;
+    } catch {
+      return fallback;
+    }
+  });
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   // Once the booking exists its items are fixed: a retry replays it, so the cart is locked.
   const [bookingCreated, setBookingCreated] = useState(false);
