@@ -12,3 +12,10 @@ export const REPORTS_MODULE: ModuleDescriptor = {
   service: 'core-service',
   schema: 'core',
 };
+
+export * from './reports.types.js';
+export * from './reports.schemas.js';
+export * from './reports.repository.js';
+export * from './reports.service.js';
+export * from './reports.controller.js';
+export * from './reports.routes.js';

@@ -1,14 +1,40 @@
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { HomePage } from '@/App';
 import { FeaturePendingPage } from '@/components/feedback/FeaturePendingPage';
+import { LoadingState } from '@/components/feedback/LoadingState';
 import { NotFoundPage } from '@/components/feedback/NotFoundPage';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { BookingLayout } from '@/components/layout/BookingLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  ProfilePage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '@/features/auth';
 import { BookingResultPage, CheckoutPage, RequireAuth } from '@/features/bookings';
 import { PaymentPage } from '@/features/payments';
+import { SeatSelectionPage } from '@/features/seats';
+import { AdminShowtimesPage, ShowtimesDiscoveryPage } from '@/features/showtimes';
 import { MyTicketsPage, TicketDetailPage } from '@/features/tickets';
+
+const CheckinPage = lazy(() =>
+  import('@/features/checkins/CheckinPage').then((m) => ({ default: m.CheckinPage })),
+);
+const ReportsDashboardPage = lazy(() =>
+  import('@/features/reports/ReportsDashboardPage').then((m) => ({
+    default: m.ReportsDashboardPage,
+  })),
+);
+const StaffManagementPage = lazy(() =>
+  import('@/features/reports/StaffManagementPage').then((m) => ({
+    default: m.StaffManagementPage,
+  })),
+);
 
 export const routes: RouteObject[] = [
   {
@@ -18,7 +44,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: 'movies', element: <FeaturePendingPage title="Danh sách Phim" owner="TV2" /> },
       { path: 'cinemas', element: <FeaturePendingPage title="Hệ thống Rạp chiếu" owner="TV2" /> },
-      { path: 'showtimes', element: <FeaturePendingPage title="Lịch chiếu phim" owner="TV3" /> },
+      { path: 'showtimes', element: <ShowtimesDiscoveryPage /> },
       {
         path: 'my-tickets',
         element: (
@@ -35,25 +61,25 @@ export const routes: RouteObject[] = [
           </RequireAuth>
         ),
       },
-      { path: 'profile', element: <FeaturePendingPage title="Hồ sơ tài khoản" owner="TV1" /> },
+      { path: 'profile', element: <ProfilePage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
   {
     element: <AuthLayout />,
     children: [
-      { path: 'login', element: <FeaturePendingPage title="Đăng nhập thành viên" owner="TV1" /> },
-      { path: 'register', element: <FeaturePendingPage title="Đăng ký thành viên" owner="TV1" /> },
-      {
-        path: 'verify-email',
-        element: <FeaturePendingPage title="Xác thực email OTP" owner="TV1" />,
-      },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
     ],
   },
   {
     element: <BookingLayout />,
     children: [
-      { path: 'booking/seats', element: <FeaturePendingPage title="Chọn ghế ngồi" owner="TV3" /> },
+      { path: 'booking/seats', element: <SeatSelectionPage /> },
+      { path: 'booking/seats/:showtimeId', element: <SeatSelectionPage /> },
     ],
   },
   {
@@ -94,12 +120,16 @@ export const routes: RouteObject[] = [
     path: 'admin',
     element: <AdminLayout />,
     children: [
-      { index: true, element: <FeaturePendingPage title="Bảng điều khiển vận hành" owner="TV5" /> },
-      { path: 'checkins', element: <FeaturePendingPage title="Soát vé QR" owner="TV5" /> },
+      { index: true, element: <Navigate to="/admin/checkins" replace /> },
       {
-        path: 'showtimes',
-        element: <FeaturePendingPage title="Quản lý Lịch chiếu & Giá vé" owner="TV3" />,
+        path: 'checkins',
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <CheckinPage />
+          </Suspense>
+        ),
       },
+      { path: 'showtimes', element: <AdminShowtimesPage /> },
       { path: 'movies', element: <FeaturePendingPage title="Quản lý Phim" owner="TV2" /> },
       {
         path: 'cinemas',
@@ -107,7 +137,19 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'reports',
-        element: <FeaturePendingPage title="Báo cáo Doanh thu & Lấp đầy" owner="TV5" />,
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <ReportsDashboardPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'staff',
+        element: (
+          <Suspense fallback={<LoadingState />}>
+            <StaffManagementPage />
+          </Suspense>
+        ),
       },
     ],
   },

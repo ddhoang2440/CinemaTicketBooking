@@ -1426,6 +1426,139 @@ paths:
                         type: string
         '400':
           description: Verification code is invalid, expired, or already consumed.
+  /auth/resend-verification:
+    post:
+      tags:
+      - Auth
+      operationId: resendVerificationEmail
+      summary: Gửi lại mã xác thực email cho tài khoản chưa kích hoạt
+      description: Trả về cùng một thông báo dù tài khoản có tồn tại hay không để tránh dò tìm email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      security: []
+      responses:
+        '200':
+          description: Request accepted without disclosing whether the email needs verification.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message
+                    properties:
+                      message:
+                        type: string
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Authentication rate limit exceeded.
+  /auth/forgot-password:
+    post:
+      tags:
+      - Auth
+      operationId: requestPasswordReset
+      summary: Gửi liên kết đặt lại mật khẩu
+      description: Trả về cùng một thông báo dù tài khoản có tồn tại hay không để tránh dò tìm email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      security: []
+      responses:
+        '200':
+          description: Request accepted without disclosing whether the email exists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message
+                    properties:
+                      message:
+                        type: string
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Authentication rate limit exceeded.
+  /auth/reset-password:
+    post:
+      tags:
+      - Auth
+      operationId: resetPassword
+      summary: Đặt mật khẩu mới bằng liên kết đặt lại một lần
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - token
+              - password
+              properties:
+                token:
+                  type: string
+                  minLength: 32
+                  maxLength: 128
+                password:
+                  type: string
+                  minLength: 12
+                  pattern: '^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9]).+$'
+      security: []
+      responses:
+        '200':
+          description: Password changed; all active refresh sessions are revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message
+                    properties:
+                      message:
+                        type: string
+        '400':
+          description: Reset token is invalid, expired, or already consumed.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Authentication rate limit exceeded.
   /auth/refresh:
     post:
       tags:
@@ -1535,11 +1668,21 @@ paths:
                         type: object
                         required:
                         - id
+                        - email
+                        - fullName
+                        - isVerified
                         - role
                         properties:
                           id:
                             type: string
                             format: uuid
+                          email:
+                            type: string
+                            format: email
+                          fullName:
+                            type: string
+                          isVerified:
+                            type: boolean
                           role:
                             type: string
                             enum:
@@ -1560,6 +1703,10 @@ paths:
                 required:
                 - data
                 - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     patch:
       tags:
       - Users
@@ -1576,6 +1723,7 @@ paths:
                 fullName:
                   type: string
                   minLength: 1
+                  maxLength: 100
               required:
               - fullName
       security:
@@ -1589,9 +1737,50 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/UserProfile'
+                    type: object
+                    required:
+                    - id
+                    - email
+                    - fullName
+                    - isVerified
+                    - role
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      email:
+                        type: string
+                        format: email
+                      fullName:
+                        type: string
+                      isVerified:
+                        type: boolean
+                      role:
+                        type: string
+                        enum:
+                        - customer
+                        - staff
+                        - manager
+                        - admin
+                      cinemaId:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type: string
                 required:
                 - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /users:
     get:
       tags:
@@ -2593,6 +2782,37 @@ paths:
                     $ref: '#/components/schemas/CheckinVerification'
                 required:
                 - data
+  /checkins/showtimes/{showtimeId}/attendees:
+    get:
+      tags:
+      - Checkins
+      operationId: listShowtimeAttendees
+      summary: Staff xem danh sách khán giả theo suất chiếu và rạp được phân công (SCRUM-50)
+      parameters:
+      - name: showtimeId
+        in: path
+        required: true
+        schema: *id001
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách khán giả theo suất chiếu
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ShowtimeAttendeesData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /reports/tickets:
     get:
       tags:
@@ -3471,6 +3691,57 @@ components:
           type: boolean
         reason:
           type: string
+    ShowtimeAttendeesData:
+      type: object
+      required:
+      - showtime
+      - attendees
+      properties:
+        showtime:
+          type: object
+          properties:
+            id: *id001
+            cinema_id: *id001
+            cinema_name:
+              type: string
+            auditorium_name:
+              type: string
+            movie_title:
+              type: string
+            starts_at:
+              type: string
+              format: date-time
+            state:
+              type: string
+        attendees:
+          type: array
+          items:
+            type: object
+            required:
+            - ticketId
+            - bookingCode
+            - customerName
+            - seatLabel
+            - ticketStatus
+            properties:
+              ticketId: *id001
+              bookingCode:
+                type: string
+              customerName:
+                type: string
+              customerEmail:
+                type: string
+                format: email
+              seatLabel:
+                type: string
+              seatType:
+                type: string
+              ticketStatus:
+                type: string
+              checkedInAt:
+                type: string
+                format: date-time
+                nullable: true
   responses:
     Unauthorized:
       description: Unauthorized

@@ -34,6 +34,13 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateRecord> = {
       'Xin chào {{name}},\n\nMã xác thực tài khoản của bạn là: {{verificationCode}}\nMã này có hiệu lực trong vòng 15 phút.\n\nTrân trọng,\nCinema Ticket Booking Team',
     is_active: true,
   },
+  password_reset: {
+    code: 'password_reset',
+    subject_template: '[Cinema] Đặt lại mật khẩu tài khoản',
+    body_template:
+      'Xin chào {{name}},\n\nBạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết sau để tạo mật khẩu mới:\n{{resetUrl}}\n\nLiên kết có hiệu lực trong 30 phút và chỉ sử dụng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.\n\nTrân trọng,\nCinema Ticket Booking Team',
+    is_active: true,
+  },
   booking_confirmed: {
     code: 'booking_confirmed',
     subject_template: '[Cinema] Xác nhận đặt vé thành công - Đơn hàng #{{bookingCode}}',

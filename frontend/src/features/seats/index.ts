@@ -1,6 +1,6 @@
-/**
- * Feature Module Placeholder: Interactive Seat Map & Hold Countdown (Owner: TV3)
- * Do not implement business logic during project scaffolding.
- */
-export const SEATS_FEATURE_OWNER = 'TV3' as const;
-
+export * from '@/features/seats/types';
+export * from '@/features/seats/api/seatsApi';
+export * from '@/features/seats/utils/seatSelection';
+export { SeatMapGrid } from '@/features/seats/components/SeatMapGrid';
+export { BookingSummaryPanel } from '@/features/seats/components/BookingSummaryPanel';
+export { SeatSelectionPage } from '@/features/seats/pages/SeatSelectionPage';

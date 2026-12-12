@@ -42,6 +42,36 @@ export const verifyEmailSchema = z.object({
     .strict(),
 });
 
+export const resendVerificationSchema = z.object({
+  body: z
+    .object({
+      email: z.string().email('Email không hợp lệ').toLowerCase().trim(),
+    })
+    .strict(),
+});
+
+export const forgotPasswordSchema = z.object({
+  body: z
+    .object({
+      email: z.string().email('Email không hợp lệ').toLowerCase().trim(),
+    })
+    .strict(),
+});
+
+export const resetPasswordSchema = z.object({
+  body: z
+    .object({
+      token: z.string().min(32).max(128),
+      password: z
+        .string()
+        .min(12, 'Mật khẩu phải có ít nhất 12 ký tự')
+        .regex(/[A-Z]/, 'Mật khẩu phải có ít nhất 1 chữ hoa')
+        .regex(/[a-z]/, 'Mật khẩu phải có ít nhất 1 chữ thường')
+        .regex(/[0-9]/, 'Mật khẩu phải có ít nhất 1 chữ số'),
+    })
+    .strict(),
+});
+
 // Type inference (Nếu bạn cần dùng ở Controller)
 export type RegisterInput = z.infer<typeof registerSchema>['body'];
 export type LoginInput = z.infer<typeof loginSchema>['body'];
