@@ -61,11 +61,11 @@ export function SeatMapGrid({
   }, [seats]);
 
   return (
-    <div className="rounded-xl border border-[#D7C4B0] bg-white p-4 sm:p-6">
+    <div className="py-2">
       {/* Screen Bar */}
-      <div className="mb-6 flex flex-col items-center">
-        <div className="h-2 w-full max-w-md rounded-full bg-[#261305]" aria-hidden="true" />
-        <span className="mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#5C4433]">
+      <div className="mb-7 flex flex-col items-center">
+        <div className="h-1.5 w-full max-w-lg rounded-full bg-[#DFC9B4]" aria-hidden="true" />
+        <span className="mt-2.5 text-xs font-medium uppercase tracking-[0.22em] text-[#5C4433]">
           MÀN HÌNH
         </span>
       </div>
@@ -77,126 +77,135 @@ export function SeatMapGrid({
           aria-label="Sơ đồ ghế phòng chiếu"
           className="mx-auto flex min-w-[540px] max-w-2xl flex-col gap-2.5"
         >
-          {rows.map(({ rowLabel, units }) => (
-            <div key={rowLabel} className="flex items-center justify-between gap-3">
-              <span
-                aria-hidden="true"
-                className="w-6 shrink-0 text-center text-xs font-bold text-[#5C4433]"
-              >
-                {rowLabel}
-              </span>
+          {rows.map(({ rowLabel, units }) => {
+            const splitIndex = units.length >= 2 ? Math.ceil(units.length / 2) : -1;
+            return (
+              <div key={rowLabel} className="flex items-center justify-between gap-3">
+                <span
+                  aria-hidden="true"
+                  className="w-6 shrink-0 text-center text-xs font-semibold text-[#5C4433]"
+                >
+                  {rowLabel}
+                </span>
 
-              <div className="flex flex-1 flex-wrap items-center justify-center gap-1.5">
-                {units.map((unit) => {
-                  const members = unit.kind === 'single' ? [unit.seat] : unit.members;
-                  const primarySeat = members[0]!;
-                  const status = getUnitStatus(members);
-                  const isSelected = members.every((m) => selectedSet.has(m.id));
-                  const isBlocked = disabled || status !== 'available';
-                  const label =
-                    unit.kind === 'single'
-                      ? getSeatLabel(primarySeat)
-                      : members.map(getSeatLabel).join('-');
-                  const statusLabel =
-                    status === 'sold'
-                      ? 'Đã bán'
-                      : status === 'held'
-                        ? 'Đang giữ'
-                        : status === 'unavailable'
-                          ? 'Không khả dụng'
-                          : isSelected
-                            ? 'Đang chọn'
-                            : 'Trống';
-                  const typeLabel =
-                    primarySeat.type === 'couple'
-                      ? 'Ghế đôi'
-                      : primarySeat.type === 'vip'
-                        ? 'Ghế VIP'
-                        : 'Ghế thường';
+                <div className="flex flex-1 items-center justify-center gap-1.5">
+                  {units.map((unit, unitIndex) => {
+                    const members = unit.kind === 'single' ? [unit.seat] : unit.members;
+                    const primarySeat = members[0]!;
+                    const status = getUnitStatus(members);
+                    const isSelected = members.every((m) => selectedSet.has(m.id));
+                    const isBlocked = disabled || status !== 'available';
+                    const label =
+                      unit.kind === 'single'
+                        ? getSeatLabel(primarySeat)
+                        : members.map(getSeatLabel).join('-');
+                    const statusLabel =
+                      status === 'sold'
+                        ? 'Đã bán'
+                        : status === 'held'
+                          ? 'Đang giữ'
+                          : status === 'unavailable'
+                            ? 'Không khả dụng'
+                            : isSelected
+                              ? 'Đang chọn'
+                              : 'Trống';
+                    const typeLabel =
+                      primarySeat.type === 'couple'
+                        ? 'Ghế đôi'
+                        : primarySeat.type === 'vip'
+                          ? 'Ghế VIP'
+                          : 'Ghế thường';
 
-                  return (
-                    <button
-                      key={unit.kind === 'single' ? primarySeat.id : unit.pairId}
-                      type="button"
-                      disabled={isBlocked}
-                      aria-disabled={isBlocked}
-                      aria-pressed={isSelected}
-                      aria-label={`${typeLabel} ${label}, ${statusLabel}`}
-                      onClick={() => onToggleSeat(primarySeat)}
-                      className={cn(
-                        'inline-flex h-9 items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85200] focus-visible:ring-offset-1',
-                        unit.kind === 'couple' ? 'min-w-[84px] px-2' : 'w-10',
-                        status === 'sold'
-                          ? 'cursor-not-allowed border-[#D7C4B0] bg-[#E5D8C9] text-[#574237]'
-                          : status === 'held'
-                            ? 'cursor-not-allowed border-dashed border-[#9A4600] bg-[#FFF2E2] text-[#9A4600]'
-                            : status === 'unavailable'
-                              ? 'cursor-not-allowed border-[#D7C4B0] bg-[#E5D8C9]/60 text-[#574237]/75'
-                              : isSelected
-                                ? 'border-2 border-[#261305] bg-[#B85200] text-[#FFF9F3]'
-                                : primarySeat.type === 'vip'
-                                  ? 'border-[#D56301] bg-[#FFF9F3] text-[#261305] ring-1 ring-[#F4B057] hover:bg-[#FFF2E2]'
-                                  : 'border-[#8B7265] bg-white text-[#261305] hover:border-[#B85200] hover:bg-[#FFF2E2]',
-                      )}
-                    >
-                      {status === 'held' && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                      {(status === 'sold' || status === 'unavailable') && (
-                        <X className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      )}
-                      {status === 'available' && unit.kind === 'couple' && (
-                        <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
+                    return (
+                      <button
+                        key={unit.kind === 'single' ? primarySeat.id : unit.pairId}
+                        type="button"
+                        disabled={isBlocked}
+                        aria-disabled={isBlocked}
+                        aria-pressed={isSelected}
+                        aria-label={`${typeLabel} ${label}, ${statusLabel}`}
+                        onClick={() => onToggleSeat(primarySeat)}
+                        className={cn(
+                          'inline-flex h-9 items-center justify-center gap-1 rounded-md border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85200] focus-visible:ring-offset-1',
+                          unit.kind === 'couple' ? 'min-w-[88px] rounded-full px-3' : 'w-10',
+                          splitIndex > 0 && unitIndex === splitIndex ? 'ml-5 sm:ml-7' : '',
+                          status === 'sold'
+                            ? 'cursor-not-allowed border-[#DFD1C3] bg-[#DFD1C3] text-[#6E594B]'
+                            : status === 'held'
+                              ? 'cursor-not-allowed border-dashed border-[#D89A52] bg-[#FFF3E3] text-[#B85200]'
+                              : status === 'unavailable'
+                                ? 'cursor-not-allowed border-[#DFD1C3] bg-[#E5D8C9]/60 text-[#6E594B]/75'
+                                : isSelected
+                                  ? 'border-[#9A4600] bg-[#B85200] font-semibold text-white shadow-sm'
+                                  : primarySeat.type === 'vip'
+                                    ? 'border-[#D56301] bg-[#FFFDF9] text-[#261305] hover:bg-[#FFF3E3]'
+                                    : 'border-[#C9B39E] bg-white text-[#261305] hover:border-[#B85200] hover:bg-[#FFF3E3]',
+                        )}
+                      >
+                        {status === 'held' && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                        {(status === 'sold' || status === 'unavailable') && (
+                          <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        {status === 'available' && unit.kind === 'couple' && (
+                          <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                        {status !== 'sold' && status !== 'held' && status !== 'unavailable' && (
+                          <span>{label}</span>
+                        )}
+                        {unit.kind === 'couple' && (status === 'sold' || status === 'held' || status === 'unavailable') && (
+                          <span>{label}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="w-6 shrink-0 text-center text-xs font-semibold text-[#5C4433]"
+                >
+                  {rowLabel}
+                </span>
               </div>
-
-              <span
-                aria-hidden="true"
-                className="w-6 shrink-0 text-center text-xs font-bold text-[#5C4433]"
-              >
-                {rowLabel}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* Legend */}
       <div
         aria-label="Chú giải trạng thái ghế"
-        className="mt-6 flex flex-wrap items-center justify-center gap-4 border-t border-[#E5D2BC] pt-4 text-xs text-[#261305]"
+        className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5 pt-2 text-xs text-[#261305]"
       >
         <div className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-4 rounded border border-[#8B7265] bg-white" />
+          <span className="inline-block h-4 w-4 rounded border border-[#C9B39E] bg-white" />
           <span>Ghế trống</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-4 rounded border border-[#D56301] bg-[#FFF9F3] ring-1 ring-[#F4B057]" />
+          <span className="inline-block h-4 w-4 rounded border border-[#D56301] bg-[#FFFDF9]" />
           <span>Ghế VIP</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="inline-flex h-4 w-6 items-center justify-center rounded border border-[#8B7265] bg-white">
+          <span className="inline-block h-4 w-4 rounded border border-[#9A4600] bg-[#B85200]" />
+          <span>Ghế đang chọn</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#DFD1C3] bg-[#DFD1C3] text-[#6E594B]">
+            <X className="h-2.5 w-2.5" aria-hidden="true" />
+          </span>
+          <span>Ghế đã bán</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-dashed border-[#D89A52] bg-[#FFF3E3] text-[#B85200]">
+            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+          </span>
+          <span>Ghế đang giữ</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-flex h-4 w-7 items-center justify-center rounded-full border border-[#C9B39E] bg-white">
             <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
           </span>
           <span>Ghế đôi</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-4 rounded border-2 border-[#261305] bg-[#B85200]" />
-          <span>Đang chọn</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-dashed border-[#9A4600] bg-[#FFF2E2] text-[#9A4600]">
-            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-          </span>
-          <span>Đang giữ</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#D7C4B0] bg-[#E5D8C9] text-[#574237]">
-            <X className="h-2.5 w-2.5" aria-hidden="true" />
-          </span>
-          <span>Đã bán / Không khả dụng</span>
         </div>
       </div>
     </div>

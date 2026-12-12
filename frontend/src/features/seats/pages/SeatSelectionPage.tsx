@@ -14,7 +14,12 @@ import {
 } from '@/features/seats/utils/seatSelection';
 import { showtimesApi } from '@/features/showtimes/api/showtimesApi';
 import type { SeatQuoteDto, ShowtimeDto } from '@/features/showtimes/types';
-import { formatShowtimeStateLabel } from '@/features/showtimes/utils/formatters';
+import {
+  formatShowtimeDate,
+  formatShowtimeStateLabel,
+  formatShowtimeTime,
+  formatSubtitleLabel,
+} from '@/features/showtimes/utils/formatters';
 import { ApiClientError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/useAuth';
 
@@ -346,19 +351,27 @@ export function SeatSelectionPage() {
   }
 
   const isShowtimeClosed = showtime.state !== 'on_sale';
+  const subtitleLabel = formatSubtitleLabel(showtime.subtitleType);
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link
             to="/showtimes"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A4600] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#B85200] hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Quay lại lịch chiếu</span>
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-[#261305] sm:text-3xl">Chọn ghế</h1>
+          <h1 className="mt-1.5 text-2xl font-bold text-[#261305] sm:text-3xl">Chọn ghế</h1>
+          <p className="mt-1 text-sm text-[#5C4433]">
+            {showtime.movieTitle ?? 'Phim đã chọn'} • {showtime.cinemaName ?? 'Rạp CINEMAHUB'} •{' '}
+            {formatShowtimeDate(showtime.startsAt)} • {formatShowtimeTime(showtime.startsAt)} •{' '}
+            {showtime.format}
+            {subtitleLabel ? ` ${subtitleLabel}` : ''}
+            {showtime.auditoriumName ? ` • ${showtime.auditoriumName}` : ''}
+          </p>
         </div>
 
         <button
