@@ -366,4 +366,64 @@ describe.skipIf(!pgAdminUrl)('CA-01 PostgreSQL 17 Integration Verification', () 
     const moviesCount = await knex('core.movies').count<{ count: string }[]>('* as count');
     expect(Number(moviesCount[0]?.count)).toBe(5);
   });
+
+  it('verifies W3 catalog metadata & cinema coordinates migration up/down/up and coordinate pair constraint', async () => {
+    const extMod = (await import(
+      path.join(MIGRATIONS_DIR, '20261206100000_add_catalog_metadata_and_cinema_coords.ts')
+    )) as { up: (k: Knex) => Promise<void>; down: (k: Knex) => Promise<void> };
+
+    await extMod.up(knex);
+    await extMod.down(knex);
+    await extMod.up(knex);
+
+    // Rejects half-populated coordinates (latitude without longitude)
+    await expect(
+      knex('core.cinemas').insert({
+        id: randomUUID(),
+        name: 'Invalid Coord Cinema',
+        address: '123 Test',
+        city: 'TP.HCM',
+        latitude: 10.77,
+        longitude: null,
+        status: 'active',
+      }),
+    ).rejects.toThrow();
+
+    // Accepts both NULL coordinates
+    const nullCoordId = randomUUID();
+    await knex('core.cinemas').insert({
+      id: nullCoordId,
+      name: 'Null Coord Cinema',
+      address: '456 Test',
+      city: 'TP.HCM',
+      latitude: null,
+      longitude: null,
+      status: 'active',
+    });
+    await knex('core.cinemas').where({ id: nullCoordId }).del();
+  });
+});
+
+describe('CA-03 W3 Extension Migration — Static Verification', () => {
+  it('defines idempotent up/down for movie metadata columns and cinema coordinate pair constraint', async () => {
+    const extPath = path.join(
+      MIGRATIONS_DIR,
+      '20261206100000_add_catalog_metadata_and_cinema_coords.ts',
+    );
+    expect(fs.existsSync(extPath)).toBe(true);
+    const content = fs.readFileSync(extPath, 'utf-8');
+    expect(content).toContain('backdrop_url');
+    expect(content).toContain('genre');
+    expect(content).toContain('director');
+    expect(content).toContain('cast_list');
+    expect(content).toContain('trailer_url');
+    expect(content).toContain('formats');
+    expect(content).toContain('is_hot');
+    expect(content).toContain('chk_cinemas_coordinates_pair');
+    expect(content).toContain('latitude IS NULL AND longitude IS NULL');
+
+    const mod = (await import(extPath)) as { up?: unknown; down?: unknown };
+    expect(typeof mod.up).toBe('function');
+    expect(typeof mod.down).toBe('function');
+  });
 });

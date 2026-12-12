@@ -1,4 +1,8 @@
-import type { ApiErrorResponse, ApiSuccessResponse } from '@cinema/shared-types';
+import type {
+  ApiErrorResponse,
+  ApiPaginatedResponse,
+  ApiSuccessResponse,
+} from '@cinema/shared-types';
 import { tokenStorage } from '@/lib/auth/tokenStorage';
 
 export const API_BASE_URL: string =
@@ -63,5 +67,19 @@ export async function apiFetch<T>(
     );
   }
 
+  if (response.status === 204) {
+    return {
+      data: undefined as T,
+      meta: { requestId: response.headers.get('x-request-id') ?? '' },
+    };
+  }
+
   return (await response.json()) as ApiSuccessResponse<T>;
+}
+export async function apiFetchPaginated<T>(
+  endpoint: string,
+  init: RequestInit = {},
+): Promise<ApiPaginatedResponse<T>> {
+  const result = await apiFetch<T[]>(endpoint, init);
+  return result as unknown as ApiPaginatedResponse<T>;
 }
