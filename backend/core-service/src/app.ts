@@ -23,6 +23,8 @@ import { pricingRouter } from './modules/pricing/index.js';
 import { seatHoldsRouter } from './modules/seat-holds/index.js';
 import { seatsRouter } from './modules/seats/index.js';
 import { showtimesRouter } from './modules/showtimes/index.js';
+import { checkinsRouter } from './modules/checkins/index.js';
+import { reportsRouter } from './modules/reports/index.js';
 
 export interface CoreAppDependencies {
   moviesService?: MoviesService;
@@ -72,6 +74,10 @@ export function createApp(deps: CoreAppDependencies = {}): Express {
   app.use('/api/v1/tickets', ticketsRouter);
   app.use('/api/v1/concessions', concessionsRouter);
   app.use('/internal/bookings', internalBookingsRouter);
+
+  // TV5 — OP-01 QR Check-in & Reports
+  app.use('/api/v1/checkins', checkinsRouter);
+  app.use('/api/v1/reports', reportsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

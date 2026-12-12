@@ -137,6 +137,12 @@ export function mapPgError(err: unknown): AppError | null {
             'BOOKING_CONFLICT',
             'Booking conflicts with an existing record.',
           );
+        case 'uq_ticket_checkins_ticket_id':
+          return new AppError(
+            409,
+            'ALREADY_CHECKED_IN',
+            'This ticket has already been checked in.',
+          );
         default:
           return new AppError(409, 'CONFLICT', 'A conflicting record already exists.');
       }

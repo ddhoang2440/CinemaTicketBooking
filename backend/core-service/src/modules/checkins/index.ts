@@ -12,3 +12,10 @@ export const CHECKINS_MODULE: ModuleDescriptor = {
   service: 'core-service',
   schema: 'core',
 };
+
+export * from './checkins.types.js';
+export * from './checkins.schemas.js';
+export * from './checkins.repository.js';
+export * from './checkins.service.js';
+export * from './checkins.controller.js';
+export * from './checkins.routes.js';
