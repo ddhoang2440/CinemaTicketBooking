@@ -49,19 +49,31 @@ export function getSafeAuthNavigationState(value: unknown): SafeAuthNavigationSt
 }
 
 export function getSafeAuthDestination(value: unknown): {
-  pathname: '/' | '/booking/seats';
+  pathname: string;
   state?: { bookingContext?: BookingReturnContext; refreshAvailability: true };
 } {
   const safeState = getSafeAuthNavigationState(value);
-  if (!safeState) return { pathname: '/' };
+  if (safeState) {
+    return {
+      pathname: safeState.returnTo,
+      state: {
+        ...(safeState.bookingContext ? { bookingContext: safeState.bookingContext } : {}),
+        refreshAvailability: true,
+      },
+    };
+  }
 
-  return {
-    pathname: safeState.returnTo,
-    state: {
-      ...(safeState.bookingContext ? { bookingContext: safeState.bookingContext } : {}),
-      refreshAvailability: true,
-    },
-  };
+  if (
+    isRecord(value) &&
+    typeof value.returnTo === 'string' &&
+    /^\/(booking\/(checkout|payment\/[a-zA-Z0-9_-]+)|my-tickets(\/[a-zA-Z0-9_-]+)?)(\?[a-zA-Z0-9_=&%-]*)?$/.test(
+      value.returnTo,
+    )
+  ) {
+    return { pathname: value.returnTo };
+  }
+
+  return { pathname: '/' };
 }
 
 export function getAuthRedirectState(value: unknown): SafeAuthNavigationState | undefined {

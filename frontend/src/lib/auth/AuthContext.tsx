@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserRole } from '@cinema/shared-types';
 import { API_BASE_URL } from '@/lib/api/client';
 import { tokenStorage } from '@/lib/auth/tokenStorage';
@@ -42,6 +42,31 @@ function parseJwtUser(token: string | null): AuthUser | null {
   }
 }
 
+let inFlightRefreshPromise: Promise<AuthUser | null> | null = null;
+
+function restoreSessionOnce(): Promise<AuthUser | null> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+  })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const body = (await res.json()) as { data?: { accessToken?: string } };
+      const nextToken = body?.data?.accessToken;
+      if (!nextToken) return null;
+      const parsed = parseJwtUser(nextToken);
+      if (!parsed) return null;
+      tokenStorage.setAccessToken(nextToken);
+      return parsed;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inFlightRefreshPromise = null;
+    });
+  return inFlightRefreshPromise;
+}
+
 export interface AuthProviderProps {
   children: ReactNode;
   initialUser?: AuthUser | null;
@@ -52,6 +77,34 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     if (initialUser !== undefined) return initialUser;
     return parseJwtUser(tokenStorage.getAccessToken());
   });
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(() => {
+    if (initialUser !== undefined) return false;
+    return tokenStorage.getAccessToken() === null;
+  });
+
+  useEffect(() => {
+    if (initialUser !== undefined || tokenStorage.getAccessToken() !== null) {
+      setIsRestoringSession(false);
+      return;
+    }
+    if (typeof fetch !== 'function') {
+      setIsRestoringSession(false);
+      return;
+    }
+
+    let active = true;
+    void restoreSessionOnce().then((restoredUser) => {
+      if (!active) return;
+      if (restoredUser) {
+        setUser(restoredUser);
+      }
+      setIsRestoringSession(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [initialUser]);
 
   const setSessionUser = useCallback((nextUser: AuthUser | null, accessToken?: string | null) => {
     if (accessToken !== undefined) {
@@ -76,10 +129,11 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     () => ({
       user,
       isAuthenticated: user !== null,
+      isRestoringSession,
       setSessionUser,
       logout,
     }),
-    [user, setSessionUser, logout],
+    [user, isRestoringSession, setSessionUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

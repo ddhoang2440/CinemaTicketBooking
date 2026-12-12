@@ -27,3 +27,43 @@
 
 Mỗi thành viên chỉ cần thay thế `<FeaturePendingPage ... />` bằng page component thật trong `src/features/<module>/` dưới đúng nhánh Layout tương ứng (`MainLayout`, `AuthLayout`, `BookingLayout`, `AdminLayout`).
 
+---
+
+## 4. Shared Admin Design System (`src/components/admin/`)
+
+Áp dụng thống nhất cho toàn bộ màn hình quản trị dưới `AdminLayout` (khởi đầu chuẩn hóa từ `/admin/showtimes`). Tham chiếu `CINEMAHUB_DESIGN_RULES.md` (mục Customer vs Admin vs Staff).
+
+### 4.1 Color Tokens & Typography (`tokens.ts`)
+
+| Token / Mục đích | Giá trị | Ghi chú |
+|---|---|---|
+| Canvas (`ADMIN_COLORS.canvas`) | `#F8F9FA` | Nền vùng nội dung chính |
+| Surface (`ADMIN_COLORS.surface`) | `#FFFFFF` | Thẻ thống kê, bảng, filter, drawer |
+| Sidebar (`ADMIN_COLORS.sidebar`) | `#20252B` | Thanh điều hướng cố định `220px` trên desktop |
+| Active Nav (`ADMIN_COLORS.sidebarActive`) | `#343B43` | Mục đang chọn trên sidebar |
+| Primary Text (`ADMIN_COLORS.textPrimary`) | `#1F2933` | Tiêu đề, nội dung chính |
+| Secondary Text (`ADMIN_COLORS.textSecondary`) | `#697586` | Nhãn phụ, mô tả, metadata |
+| Border (`ADMIN_COLORS.border`) | `#E5E7EB` | Viền card, input, table |
+| Brand Accent (`ADMIN_COLORS.accent`) | `#A65D42` | Nút hành động chính (`hover: #8F4F37`) |
+
+- **Typography:** Font `Be Vietnam Pro`, heading trang `24px` semibold, tiêu đề bảng/drawer `16–18px` semibold, nội dung bảng `14px`, metadata `12–13px`, số liệu dùng `tabular-nums`.
+- **Class chuẩn có sẵn:** `ADMIN_FIELD_CLASS` (input/select `h-10`), `ADMIN_BTN_PRIMARY_CLASS`, `ADMIN_BTN_SECONDARY_CLASS`, `ADMIN_BTN_COMPACT_CLASS` (nút thao tác trong bảng `h-8`).
+
+### 4.2 Danh sách Shared Admin Components (`@/components/admin`)
+
+| Component | Trách nhiệm | Ghi chú sử dụng |
+|---|---|---|
+| `AdminPageHeader` | Tiêu đề trang, mô tả ngắn, slot nút hành động chính | Đặt đầu trang; chỉ truyền `action` khi role được phép |
+| `AdminStatCard` | Thẻ thống kê gọn (`label`, `value`, `hint`, `icon`) | Chỉ hiển thị số liệu thật từ backend, không tự bịa metric |
+| `AdminStatusBadge` | Pill trạng thái ngữ nghĩa (`neutral`, `success`, `warning`, `info`, `danger`) | Luôn đi kèm nhãn tiếng Việt rõ ràng |
+| `AdminTableShell` | Khung bảng dữ liệu: skeleton tải lần đầu, làm mờ khi refresh (`isRefreshing`), trạng thái rỗng, phân trang theo `meta`, và slot `mobileCards` | Dùng `desktopTable` cho `md+` và `mobileCards` cho `< md` |
+| `AdminDrawer` | Ngăn kéo trượt bên phải (`role="dialog"`, phím `Escape`, sticky header/footer, hỗ trợ `onSubmit`) | Dùng cho Tạo / Sửa / Cấu hình ngay trên trang, không tách route mới |
+| `AdminConfirmDialog` | Hộp thoại xác nhận (`role="alertdialog"`, `tone="neutral" \| "danger"`) | Bắt buộc cho thao tác đổi trạng thái hoặc hủy dữ liệu |
+| `AdminToast` | Thông báo nổi góc dưới phải (`fixed bottom-5 right-5`) | Không đẩy bố cục trang khi xuất hiện/biến mất |
+
+### 4.3 Quy chuẩn Responsive & Chống giựt giao diện
+
+- **Desktop (`1280px`, `1440px`, `1920px`):** Sidebar cố định `220px`, nội dung `max-w-[1440px]`, bảng hiển thị đầy đủ các cột và nút thao tác không bị cắt ngang.
+- **Tablet & Mobile (`< 1024px` / `< 768px`):** Sidebar thu gọn thành drawer; `AdminTableShell` tự chuyển từ `<table>` sang `mobileCards` để không phát sinh tràn ngang toàn trang.
+- **Stability:** `html { scrollbar-gutter: stable; }` giữ cố định độ rộng viewport khi chuyển giữa trang ngắn và trang dài; dùng `isRefreshing` thay vì unmount bảng khi lọc/phân trang.
+

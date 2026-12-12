@@ -99,6 +99,7 @@ export interface MovieOption {
   title: string;
   durationMin: number;
   ageRating: string;
+  posterUrl?: string | null;
   status: string;
 }
 

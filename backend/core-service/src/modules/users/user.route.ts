@@ -117,14 +117,14 @@ router.get('/staff', authorize('manager', 'admin'), async (req, res, next) => {
       .join('core.user_roles as ur', 'ur.user_id', 'u.id')
       .join('core.roles as r', 'r.id', 'ur.role_id')
       .leftJoin('core.cinemas as c', 'c.id', 'ur.cinema_id')
-      .whereIn('r.name', ['staff', 'manager'])
+      .whereIn('r.code', ['staff', 'manager'])
       .select(
         'u.id',
         'u.email',
         'u.full_name as fullName',
         'u.phone',
         'u.status',
-        'r.name as role',
+        'r.code as role',
         'ur.cinema_id as cinemaId',
         'c.name as cinemaName',
         'u.created_at as createdAt',
@@ -165,8 +165,8 @@ router.patch('/staff/:userId/status', authorize('manager', 'admin'), async (req,
       .join('core.user_roles as ur', 'ur.user_id', 'u.id')
       .join('core.roles as r', 'r.id', 'ur.role_id')
       .where('u.id', userId.data)
-      .whereIn('r.name', ['staff', 'manager'])
-      .select('u.id', 'ur.cinema_id', 'r.name as role')
+      .whereIn('r.code', ['staff', 'manager'])
+      .select('u.id', 'ur.cinema_id', 'r.code as role')
       .first();
 
     if (!target) {

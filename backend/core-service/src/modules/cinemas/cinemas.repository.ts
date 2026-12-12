@@ -13,6 +13,8 @@ export interface CinemaRecord {
   name: string;
   address: string;
   city: string;
+  latitude?: number | null;
+  longitude?: number | null;
   status: CinemaStatus;
   created_at: Date | string;
   updated_at: Date | string;
@@ -23,6 +25,8 @@ export interface CinemaDto {
   name: string;
   address: string;
   city: string;
+  latitude?: number | null;
+  longitude?: number | null;
   status: CinemaStatus;
 }
 
@@ -44,6 +48,8 @@ export function mapCinemaRecordToDto(row: CinemaRecord): CinemaDto {
     name: row.name,
     address: row.address,
     city: row.city,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     status: row.status,
   };
 }
@@ -95,6 +101,8 @@ export class CinemasRepository implements ICinemasRepository {
       'name',
       'address',
       'city',
+      'latitude',
+      'longitude',
       'status',
       'created_at',
       'updated_at',
@@ -124,6 +132,8 @@ export class CinemasRepository implements ICinemasRepository {
         name: input.name,
         address: input.address,
         city: input.city,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
         status: input.status,
       })
       .returning('*');
@@ -141,6 +151,8 @@ export class CinemasRepository implements ICinemasRepository {
     if (input.name !== undefined) patch.name = input.name;
     if (input.address !== undefined) patch.address = input.address;
     if (input.city !== undefined) patch.city = input.city;
+    if (input.latitude !== undefined) patch.latitude = input.latitude;
+    if (input.longitude !== undefined) patch.longitude = input.longitude;
     if (input.status !== undefined) patch.status = input.status;
 
     const [updated] = await this.db<CinemaRecord>('core.cinemas')

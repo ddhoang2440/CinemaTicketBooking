@@ -1,12 +1,32 @@
-import { CalendarPlus, DollarSign, Edit3, RefreshCw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  CalendarClock,
+  Plus,
+  RotateCcw,
+  Search,
+  Ticket,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  ADMIN_BTN_PRIMARY_CLASS,
+  ADMIN_FIELD_CLASS,
+  AdminPageHeader,
+  AdminStatCard,
+  AdminToast,
+} from '@/components/admin';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { showtimesApi } from '@/features/showtimes/api/showtimesApi';
 import {
+  ConfirmStateDialog,
+  ShowtimeFormDrawer,
+  TicketPricingDrawer,
+} from '@/features/showtimes/components/AdminShowtimeDrawers';
+import { AdminShowtimesTable } from '@/features/showtimes/components/AdminShowtimesTable';
+import {
   SEAT_TYPES,
-  SHOWTIME_FORMATS,
   SHOWTIME_STATES,
-  SUBTITLE_TYPES,
   type AuditoriumOption,
   type CinemaOption,
   type MovieOption,
@@ -16,53 +36,60 @@ import {
   type ShowtimeState,
   type SubtitleType,
 } from '@/features/showtimes/types';
-import {
-  formatShowtimeDate,
-  formatShowtimeStateLabel,
-  formatShowtimeTime,
-  formatSubtitleLabel,
-  formatVnd,
-  VALID_SHOWTIME_TRANSITIONS,
-} from '@/features/showtimes/utils/formatters';
+import { formatShowtimeStateLabel } from '@/features/showtimes/utils/formatters';
 import { useAuth } from '@/lib/auth/useAuth';
 
-function toUtcIsoFromLocalInput(localValue: string): string {
-  // datetime-local represents browser local wall time; convert cleanly to UTC ISO-8601
-  const date = new Date(localValue);
-  return Number.isNaN(date.getTime()) ? localValue : date.toISOString();
-}
+const PAGE_SIZE = 15;
 
 export function AdminShowtimesPage() {
   const { user } = useAuth();
-  const canEditPrices = user?.role === 'manager' || user?.role === 'admin';
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const canWriteShowtimes =
+    user?.role === 'staff' || user?.role === 'manager' || user?.role === 'admin';
+  const canEditPrices = user?.role === 'manager' || user?.role === 'admin';
+  const scopedCinemaId = user?.cinemaId ?? null;
+
+  // Catalog state
   const [movies, setMovies] = useState<MovieOption[]>([]);
   const [cinemas, setCinemas] = useState<CinemaOption[]>([]);
-  const [auditoriums, setAuditoriums] = useState<AuditoriumOption[]>([]);
+  const [drawerAuditoriums, setDrawerAuditoriums] = useState<AuditoriumOption[]>([]);
 
-  const [filterCinemaId, setFilterCinemaId] = useState(() => user?.cinemaId ?? '');
-  const [filterState, setFilterState] = useState<ShowtimeState | ''>('');
+  // Filter state initialized from URL query params & cinema scope
+  const [searchText, setSearchText] = useState(() => searchParams.get('q') ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get('q') ?? '');
+  const [filterCinemaId, setFilterCinemaId] = useState(
+    () => scopedCinemaId ?? searchParams.get('cinemaId') ?? '',
+  );
+  const [filterMovieId, setFilterMovieId] = useState(() => searchParams.get('movieId') ?? '');
+  const [filterDate, setFilterDate] = useState(() => searchParams.get('date') ?? '');
+  const [filterState, setFilterState] = useState<ShowtimeState | ''>(
+    () => (searchParams.get('state') as ShowtimeState | null) ?? '',
+  );
+  const [page, setPage] = useState(() => {
+    const raw = Number(searchParams.get('page') ?? '1');
+    return Number.isInteger(raw) && raw > 0 ? raw : 1;
+  });
+
+  // Showtimes list & pagination metadata
   const [showtimes, setShowtimes] = useState<ShowtimeDto[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
-  // Create form state
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createMovieId, setCreateMovieId] = useState('');
-  const [createCinemaId, setCreateCinemaId] = useState(() => user?.cinemaId ?? '');
-  const [createAuditoriumId, setCreateAuditoriumId] = useState('');
-  const [createStartsAt, setCreateStartsAt] = useState('');
-  const [createFormat, setCreateFormat] = useState<ShowtimeFormat>('2D');
-  const [createSubtitle, setCreateSubtitle] = useState<SubtitleType>('subtitled');
-  const [createState, setCreateState] = useState<'draft' | 'on_sale'>('draft');
-  const [createSubmitting, setCreateSubmitting] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
-  // Action feedback
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  // Toast & action error feedback
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Pricing editor state
+  // Create / Edit drawer state
+  const [formDrawerOpen, setFormDrawerOpen] = useState(false);
+  const [formDrawerMode, setFormDrawerMode] = useState<'create' | 'edit'>('create');
+  const [editingShowtime, setEditingShowtime] = useState<ShowtimeDto | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [formServerError, setFormServerError] = useState<string | null>(null);
+
+  // Pricing drawer state
   const [pricingShowtime, setPricingShowtime] = useState<ShowtimeDto | null>(null);
   const [priceInputs, setPriceInputs] = useState<Record<SeatType, string>>({
     standard: '',
@@ -73,12 +100,50 @@ export function AdminShowtimesPage() {
   const [pricingSaving, setPricingSaving] = useState(false);
   const [pricingError, setPricingError] = useState<string | null>(null);
 
-  // Edit showtime format/subtitle modal state
-  const [editingShowtime, setEditingShowtime] = useState<ShowtimeDto | null>(null);
-  const [editFormat, setEditFormat] = useState<ShowtimeFormat>('2D');
-  const [editSubtitle, setEditSubtitle] = useState<SubtitleType>('subtitled');
-  const [editSaving, setEditSaving] = useState(false);
+  // State transition confirmation dialog
+  const [pendingStateAction, setPendingStateAction] = useState<{
+    showtime: ShowtimeDto;
+    targetState: ShowtimeState;
+  } | null>(null);
+  const [stateUpdating, setStateUpdating] = useState(false);
 
+  // Debounce search text
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchText.trim().toLowerCase());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchText]);
+
+  // Auto-dismiss toast
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  // Sync URL query params cleanly
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (!scopedCinemaId && filterCinemaId) next.set('cinemaId', filterCinemaId);
+    if (filterMovieId) next.set('movieId', filterMovieId);
+    if (filterDate) next.set('date', filterDate);
+    if (filterState) next.set('state', filterState);
+    if (debouncedSearch) next.set('q', debouncedSearch);
+    if (page > 1) next.set('page', String(page));
+    setSearchParams(next, { replace: true });
+  }, [
+    scopedCinemaId,
+    filterCinemaId,
+    filterMovieId,
+    filterDate,
+    filterState,
+    debouncedSearch,
+    page,
+    setSearchParams,
+  ]);
+
+  // Load catalog movies & cinemas
   useEffect(() => {
     let active = true;
     Promise.all([showtimesApi.listMovies(), showtimesApi.listCinemas()])
@@ -93,27 +158,20 @@ export function AdminShowtimesPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!createCinemaId) {
-      setAuditoriums([]);
-      setCreateAuditoriumId('');
+  const handleLoadAuditoriums = useCallback((cinemaId: string) => {
+    if (!cinemaId) {
+      setDrawerAuditoriums([]);
       return;
     }
-    let active = true;
     showtimesApi
-      .listAuditoriumsByCinema(createCinemaId)
+      .listAuditoriumsByCinema(cinemaId)
       .then((res) => {
-        if (!active) return;
-        setAuditoriums(res.data);
-        setCreateAuditoriumId(res.data[0]?.id ?? '');
+        setDrawerAuditoriums(res.data);
       })
       .catch(() => {
-        if (active) setAuditoriums([]);
+        setDrawerAuditoriums([]);
       });
-    return () => {
-      active = false;
-    };
-  }, [createCinemaId]);
+  }, []);
 
   const loadShowtimes = useCallback(async () => {
     setLoading(true);
@@ -121,68 +179,142 @@ export function AdminShowtimesPage() {
     try {
       const res = await showtimesApi.listShowtimes({
         cinemaId: filterCinemaId || undefined,
+        movieId: filterMovieId || undefined,
+        date: filterDate || undefined,
         state: filterState || undefined,
-        pageSize: 100,
+        page,
+        pageSize: PAGE_SIZE,
       });
       setShowtimes(res.data);
+      const meta = res.meta as { total?: number; totalPages?: number } | undefined;
+      setTotal(meta?.total ?? res.data.length);
+      setTotalPages(meta?.totalPages ?? 1);
     } catch (err) {
       setListError(err instanceof Error ? err.message : 'Không thể tải danh sách suất chiếu.');
     } finally {
       setLoading(false);
     }
-  }, [filterCinemaId, filterState]);
+  }, [filterCinemaId, filterMovieId, filterDate, filterState, page]);
 
   useEffect(() => {
     void loadShowtimes();
   }, [loadShowtimes]);
 
-  const handleCreateSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setCreateError(null);
-    setActionMessage(null);
-    if (!createMovieId || !createAuditoriumId || !createStartsAt) {
-      setCreateError('Vui lòng chọn đầy đủ phim, phòng chiếu và thời gian bắt đầu.');
-      return;
-    }
+  const moviesById = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies]);
 
-    setCreateSubmitting(true);
-    try {
-      await showtimesApi.createShowtime({
-        movieId: createMovieId,
-        cinemaId: createCinemaId || undefined,
-        auditoriumId: createAuditoriumId,
-        startsAt: toUtcIsoFromLocalInput(createStartsAt),
-        format: createFormat,
-        subtitleType: createSubtitle,
-        state: createState,
-      });
-      setCreateOpen(false);
-      setActionMessage('Tạo suất chiếu mới thành công.');
-      await loadShowtimes();
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Không thể tạo suất chiếu.');
-    } finally {
-      setCreateSubmitting(false);
-    }
+  const filteredShowtimes = useMemo(() => {
+    if (!debouncedSearch) return showtimes;
+    return showtimes.filter((st) => {
+      const movieTitle = (st.movieTitle ?? moviesById.get(st.movieId)?.title ?? '').toLowerCase();
+      const cinemaName = (st.cinemaName ?? '').toLowerCase();
+      const roomName = (st.auditoriumName ?? '').toLowerCase();
+      return (
+        movieTitle.includes(debouncedSearch) ||
+        cinemaName.includes(debouncedSearch) ||
+        roomName.includes(debouncedSearch)
+      );
+    });
+  }, [showtimes, debouncedSearch, moviesById]);
+
+  const summaryStats = useMemo(() => {
+    const nowMs = Date.now();
+    const onSaleCount = filteredShowtimes.filter((s) => s.state === 'on_sale').length;
+    const upcomingCount = filteredShowtimes.filter(
+      (s) =>
+        new Date(s.startsAt).getTime() > nowMs &&
+        s.state !== 'cancelled' &&
+        s.state !== 'completed',
+    ).length;
+    return {
+      totalCount: debouncedSearch ? filteredShowtimes.length : total || filteredShowtimes.length,
+      onSaleCount,
+      upcomingCount,
+    };
+  }, [filteredShowtimes, debouncedSearch, total]);
+
+  const hasActiveFilters = Boolean(
+    (!scopedCinemaId && filterCinemaId) ||
+      filterMovieId ||
+      filterDate ||
+      filterState ||
+      searchText.trim(),
+  );
+
+  const handleResetFilters = () => {
+    setSearchText('');
+    setDebouncedSearch('');
+    if (!scopedCinemaId) setFilterCinemaId('');
+    setFilterMovieId('');
+    setFilterDate('');
+    setFilterState('');
+    setPage(1);
   };
 
-  const handleTransitionState = async (showtimeId: string, nextState: ShowtimeState) => {
+  // Drawer handlers
+  const openCreateDrawer = () => {
+    setFormServerError(null);
     setActionError(null);
-    setActionMessage(null);
+    setEditingShowtime(null);
+    setFormDrawerMode('create');
+    setFormDrawerOpen(true);
+  };
+
+  const openEditDrawer = (st: ShowtimeDto) => {
+    setFormServerError(null);
+    setActionError(null);
+    setEditingShowtime(st);
+    setFormDrawerMode('edit');
+    setFormDrawerOpen(true);
+  };
+
+  const handleSubmitCreate = async (payload: {
+    movieId: string;
+    cinemaId?: string;
+    auditoriumId: string;
+    startsAt: string;
+    format: ShowtimeFormat;
+    subtitleType: SubtitleType;
+    state: 'draft' | 'on_sale';
+  }) => {
+    setFormSubmitting(true);
+    setFormServerError(null);
     try {
-      if (nextState === 'cancelled') {
-        await showtimesApi.cancelShowtime(showtimeId);
-      } else {
-        await showtimesApi.transitionShowtimeState(showtimeId, nextState);
-      }
-      setActionMessage(`Đã chuyển trạng thái suất chiếu sang "${formatShowtimeStateLabel(nextState)}".`);
+      await showtimesApi.createShowtime(payload);
+      setFormDrawerOpen(false);
+      setToastMessage('Đã tạo suất chiếu mới.');
       await loadShowtimes();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể chuyển trạng thái suất chiếu.');
+      setFormServerError(err instanceof Error ? err.message : 'Không thể tạo suất chiếu.');
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
-  const openPricingEditor = async (st: ShowtimeDto) => {
+  const handleSubmitEdit = async (
+    showtimeId: string,
+    payload: {
+      startsAt?: string;
+      format?: ShowtimeFormat;
+      subtitleType?: SubtitleType;
+      state?: ShowtimeState;
+    },
+  ) => {
+    setFormSubmitting(true);
+    setFormServerError(null);
+    try {
+      await showtimesApi.updateShowtime(showtimeId, payload);
+      setFormDrawerOpen(false);
+      setEditingShowtime(null);
+      setToastMessage('Đã cập nhật thông tin suất chiếu.');
+      await loadShowtimes();
+    } catch (err) {
+      setFormServerError(err instanceof Error ? err.message : 'Không thể cập nhật suất chiếu.');
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const handleOpenPricing = async (st: ShowtimeDto) => {
     setPricingShowtime(st);
     setPricingError(null);
     setPricingLoading(true);
@@ -219,7 +351,7 @@ export function AdminShowtimesPage() {
     }
 
     if (prices.length === 0) {
-      setPricingError('Nhập ít nhất một loại giá vé.');
+      setPricingError('Vui lòng nhập ít nhất một loại giá vé.');
       return;
     }
 
@@ -227,7 +359,7 @@ export function AdminShowtimesPage() {
     try {
       await showtimesApi.upsertShowtimePrices(pricingShowtime.id, { prices });
       setPricingShowtime(null);
-      setActionMessage('Cập nhật giá vé thành công.');
+      setToastMessage('Đã cập nhật giá vé thành công.');
       await loadShowtimes();
     } catch (err) {
       setPricingError(err instanceof Error ? err.message : 'Không thể lưu giá vé.');
@@ -236,515 +368,277 @@ export function AdminShowtimesPage() {
     }
   };
 
-  const handleSaveEdit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingShowtime) return;
+  const handleConfirmStateChange = async () => {
+    if (!pendingStateAction) return;
+    const { showtime, targetState } = pendingStateAction;
+    setStateUpdating(true);
     setActionError(null);
-    setEditSaving(true);
     try {
-      await showtimesApi.updateShowtime(editingShowtime.id, {
-        format: editFormat,
-        subtitleType: editSubtitle,
-      });
-      setEditingShowtime(null);
-      setActionMessage('Cập nhật thông tin suất chiếu thành công.');
+      if (targetState === 'cancelled') {
+        await showtimesApi.cancelShowtime(showtime.id);
+      } else {
+        await showtimesApi.transitionShowtimeState(showtime.id, targetState);
+      }
+      setPendingStateAction(null);
+      setToastMessage(
+        targetState === 'cancelled'
+          ? 'Đã hủy suất chiếu.'
+          : `Đã chuyển trạng thái sang "${formatShowtimeStateLabel(targetState)}".`,
+      );
       await loadShowtimes();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể cập nhật suất chiếu.');
+      setPendingStateAction(null);
+      setActionError(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái.');
     } finally {
-      setEditSaving(false);
+      setStateUpdating(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#261305]">Quản lý Lịch chiếu &amp; Giá vé</h1>
-          <p className="text-sm text-[#5C4433]">
-            Tạo lịch chiếu (buffer vệ sinh 15 phút), chuyển trạng thái mở bán và cấu hình giá vé VNĐ.
-          </p>
-        </div>
+    <div className="mx-auto max-w-[1440px] space-y-6">
+      {/* Page Header */}
+      <AdminPageHeader
+        title="Suất chiếu & Giá vé"
+        description="Quản lý lịch chiếu, trạng thái mở bán và cấu hình giá vé."
+        action={
+          canWriteShowtimes ? (
+            <button
+              type="button"
+              onClick={openCreateDrawer}
+              className={ADMIN_BTN_PRIMARY_CLASS}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Tạo suất chiếu</span>
+            </button>
+          ) : undefined
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              void loadShowtimes();
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D7C4B0] bg-white px-3 text-xs font-semibold text-[#261305] hover:bg-[#F2DFCA]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Tải lại</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateOpen((v) => !v);
-              setCreateError(null);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#B85200] px-4 text-sm font-semibold text-[#FFF9F3] hover:bg-[#9A4600]"
-          >
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            <span>Tạo suất chiếu</span>
-          </button>
-        </div>
-      </div>
+      {/* Floating Toast (does not shift layout) */}
+      <AdminToast message={toastMessage} onDismiss={() => setToastMessage(null)} />
 
-      {actionMessage && (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900"
-        >
-          {actionMessage}
-        </div>
-      )}
       {actionError && (
         <div
           role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800"
+          className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700"
         >
-          {actionError}
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Đóng cảnh báo"
+            className="rounded p-0.5 hover:bg-red-100"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      {/* Create Showtime Form */}
-      {createOpen && (
-        <form
-          onSubmit={handleCreateSubmit}
-          className="rounded-xl border border-[#D7C4B0] bg-white p-5 space-y-4"
-        >
-          <h2 className="text-base font-bold text-[#261305]">Tạo suất chiếu mới</h2>
-          {createError && (
-            <p role="alert" className="rounded bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-              {createError}
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label htmlFor="create-movie" className="mb-1 block text-xs font-semibold">
-                Phim
-              </label>
-              <select
-                id="create-movie"
-                value={createMovieId}
-                onChange={(e) => setCreateMovieId(e.target.value)}
-                required
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                <option value="">Chọn phim</option>
-                {movies.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title} ({m.durationMin}p)
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* 3 Compact Summary Statistic Cards */}
+      <section aria-label="Thống kê nhanh suất chiếu" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <AdminStatCard
+          label="Tổng suất chiếu"
+          value={summaryStats.totalCount}
+          hint="Theo bộ lọc hiện tại"
+          icon={<CalendarClock className="h-4 w-4 text-[#697586]" aria-hidden="true" />}
+        />
+        <AdminStatCard
+          label="Đang mở bán"
+          value={summaryStats.onSaleCount}
+          hint="Trên trang hiện tại"
+          icon={<Ticket className="h-4 w-4 text-emerald-600" aria-hidden="true" />}
+        />
+        <AdminStatCard
+          label="Sắp diễn ra"
+          value={summaryStats.upcomingCount}
+          hint="Chưa khởi chiếu (trang này)"
+          icon={<CalendarClock className="h-4 w-4 text-[#A65D42]" aria-hidden="true" />}
+        />
+      </section>
 
-            <div>
-              <label htmlFor="create-cinema" className="mb-1 block text-xs font-semibold">
-                Rạp chiếu
-              </label>
-              <select
-                id="create-cinema"
-                value={createCinemaId}
-                onChange={(e) => setCreateCinemaId(e.target.value)}
-                required
-                disabled={Boolean(user?.cinemaId)}
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm disabled:bg-[#F2DFCA]/40"
-              >
-                <option value="">Chọn rạp</option>
-                {cinemas.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="create-auditorium" className="mb-1 block text-xs font-semibold">
-                Phòng chiếu
-              </label>
-              <select
-                id="create-auditorium"
-                value={createAuditoriumId}
-                onChange={(e) => setCreateAuditoriumId(e.target.value)}
-                required
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                <option value="">Chọn phòng</option>
-                {auditoriums.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.supportedFormats.join(', ')})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="create-starts-at" className="mb-1 block text-xs font-semibold">
-                Giờ bắt đầu
-              </label>
-              <input
-                id="create-starts-at"
-                type="datetime-local"
-                value={createStartsAt}
-                onChange={(e) => setCreateStartsAt(e.target.value)}
-                required
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="create-format" className="mb-1 block text-xs font-semibold">
-                Định dạng
-              </label>
-              <select
-                id="create-format"
-                value={createFormat}
-                onChange={(e) => setCreateFormat(e.target.value as ShowtimeFormat)}
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                {SHOWTIME_FORMATS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="create-subtitle" className="mb-1 block text-xs font-semibold">
-                Phụ đề / Lồng tiếng
-              </label>
-              <select
-                id="create-subtitle"
-                value={createSubtitle}
-                onChange={(e) => setCreateSubtitle(e.target.value as SubtitleType)}
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                {SUBTITLE_TYPES.map((st) => (
-                  <option key={st} value={st}>
-                    {formatSubtitleLabel(st) ?? st}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* Filter Toolbar */}
+      <section
+        aria-label="Bộ lọc suất chiếu"
+        className="rounded-xl border border-[#E5E7EB] bg-white p-4"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative lg:col-span-3">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#697586]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Tìm tên phim hoặc rạp"
+              placeholder="Tìm phim, rạp hoặc phòng..."
+              value={searchText}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 w-full rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-3 text-sm text-[#1F2933] placeholder:text-[#697586] focus:border-[#A65D42] focus:outline-none focus:ring-2 focus:ring-[#A65D42]/20"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <input
-                type="checkbox"
-                checked={createState === 'on_sale'}
-                onChange={(e) => setCreateState(e.target.checked ? 'on_sale' : 'draft')}
-              />
-              <span>Mở bán ngay (on_sale)</span>
-            </label>
+          <div className="lg:col-span-2">
+            <select
+              aria-label="Lọc theo rạp"
+              disabled={Boolean(scopedCinemaId)}
+              value={filterCinemaId}
+              onChange={(e) => {
+                setFilterCinemaId(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2933] focus:border-[#A65D42] focus:outline-none disabled:bg-[#F8F9FA] disabled:text-[#697586]"
+            >
+              <option value="">Tất cả rạp</option>
+              {cinemas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <div className="flex gap-2">
+          <div className="lg:col-span-3">
+            <select
+              aria-label="Lọc theo phim"
+              value={filterMovieId}
+              onChange={(e) => {
+                setFilterMovieId(e.target.value);
+                setPage(1);
+              }}
+              className={ADMIN_FIELD_CLASS}
+            >
+              <option value="">Tất cả phim</option>
+              {movies.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-2">
+            <input
+              type="date"
+              aria-label="Lọc theo ngày chiếu"
+              value={filterDate}
+              onChange={(e) => {
+                setFilterDate(e.target.value);
+                setPage(1);
+              }}
+              className={ADMIN_FIELD_CLASS}
+            />
+          </div>
+
+          <div className="flex items-center gap-2 lg:col-span-2">
+            <select
+              aria-label="Lọc theo trạng thái"
+              value={filterState}
+              onChange={(e) => {
+                setFilterState((e.target.value || '') as ShowtimeState | '');
+                setPage(1);
+              }}
+              className={ADMIN_FIELD_CLASS}
+            >
+              <option value="">Tất cả trạng thái</option>
+              {SHOWTIME_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {formatShowtimeStateLabel(st)}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
-                className="h-9 rounded-lg border border-[#D7C4B0] px-4 text-xs font-semibold"
+                onClick={handleResetFilters}
+                aria-label="Đặt lại bộ lọc"
+                title="Đặt lại bộ lọc"
+                className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#697586] hover:bg-[#F8F9FA] hover:text-[#1F2933]"
               >
-                Hủy
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
               </button>
-              <button
-                type="submit"
-                disabled={createSubmitting}
-                className="h-9 rounded-lg bg-[#B85200] px-4 text-xs font-semibold text-[#FFF9F3] hover:bg-[#9A4600] disabled:opacity-60"
-              >
-                {createSubmitting ? 'Đang tạo...' : 'Lưu suất chiếu'}
-              </button>
-            </div>
+            )}
           </div>
-        </form>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 rounded-xl border border-[#D7C4B0] bg-[#F2DFCA]/35 p-4">
-        <select
-          aria-label="Lọc theo rạp"
-          value={filterCinemaId}
-          onChange={(e) => setFilterCinemaId(e.target.value)}
-          disabled={Boolean(user?.cinemaId)}
-          className="h-10 rounded-lg border border-[#8B7265] bg-white px-3 text-sm disabled:bg-[#F2DFCA]/40"
-        >
-          <option value="">Tất cả rạp</option>
-          {cinemas.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Lọc theo trạng thái"
-          value={filterState}
-          onChange={(e) => setFilterState(e.target.value as ShowtimeState | '')}
-          className="h-10 rounded-lg border border-[#8B7265] bg-white px-3 text-sm"
-        >
-          <option value="">Tất cả trạng thái</option>
-          {SHOWTIME_STATES.map((st) => (
-            <option key={st} value={st}>
-              {formatShowtimeStateLabel(st)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Showtimes Table */}
-      {loading ? (
-        <div aria-busy="true" className="h-48 rounded-xl bg-[#F2DFCA]/60" />
-      ) : listError ? (
-        <ErrorState title="Lỗi tải lịch chiếu" message={listError} onRetry={() => void loadShowtimes()} />
-      ) : showtimes.length === 0 ? (
-        <div className="rounded-xl border border-[#D7C4B0] bg-white p-6 text-center text-sm text-[#5C4433]">
-          Chưa có suất chiếu nào phù hợp bộ lọc.
         </div>
+      </section>
+
+      {/* Main Data Table */}
+      {listError ? (
+        <ErrorState
+          title="Không thể tải danh sách suất chiếu"
+          message={listError}
+          onRetry={() => {
+            void loadShowtimes();
+          }}
+        />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-[#D7C4B0] bg-white">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-[#E5D2BC] bg-[#F2DFCA]/45 text-xs uppercase text-[#5C4433]">
-              <tr>
-                <th className="px-4 py-3">Phim / Rạp</th>
-                <th className="px-4 py-3">Thời gian</th>
-                <th className="px-4 py-3">Định dạng</th>
-                <th className="px-4 py-3">Ghế trống / Giá min</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5D2BC]">
-              {showtimes.map((st) => {
-                const transitions = VALID_SHOWTIME_TRANSITIONS[st.state];
-                return (
-                  <tr key={st.id} className="hover:bg-[#FFF9F3]">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-[#261305]">{st.movieTitle ?? st.movieId}</p>
-                      <p className="text-xs text-[#5C4433]">
-                        {st.cinemaName ?? st.cinemaId}
-                        {st.auditoriumName ? ` • ${st.auditoriumName}` : ''}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      <p className="font-semibold">{formatShowtimeTime(st.startsAt)}</p>
-                      <p className="text-xs text-[#5C4433]">{formatShowtimeDate(st.startsAt)}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded bg-[#F2DFCA] px-2 py-0.5 text-xs font-semibold">
-                        {st.format}
-                      </span>
-                      {st.subtitleType && (
-                        <p className="mt-1 text-xs text-[#5C4433]">
-                          {formatSubtitleLabel(st.subtitleType)}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <p>{st.availableSeatsCount ?? '--'} ghế</p>
-                      <p className="font-semibold text-[#9A4600]">
-                        {st.minPriceVnd !== null && st.minPriceVnd !== undefined
-                          ? formatVnd(st.minPriceVnd)
-                          : 'Chưa có giá'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-block rounded-full border border-[#D7C4B0] px-2.5 py-0.5 text-xs font-semibold">
-                        {formatShowtimeStateLabel(st.state)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingShowtime(st);
-                            setEditFormat(st.format);
-                            setEditSubtitle(st.subtitleType ?? 'subtitled');
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#D7C4B0] px-2 text-xs font-medium hover:bg-[#F2DFCA]"
-                        >
-                          <Edit3 className="h-3 w-3" aria-hidden="true" />
-                          <span>Sửa</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void openPricingEditor(st);
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#D7C4B0] px-2 text-xs font-medium hover:bg-[#F2DFCA]"
-                        >
-                          <DollarSign className="h-3 w-3" aria-hidden="true" />
-                          <span>Giá vé</span>
-                        </button>
-                        {transitions.map((nextState) => (
-                          <button
-                            key={nextState}
-                            type="button"
-                            onClick={() => {
-                              void handleTransitionState(st.id, nextState);
-                            }}
-                            className={
-                              nextState === 'cancelled'
-                                ? 'inline-flex h-8 items-center gap-1 rounded border border-red-300 px-2 text-xs font-semibold text-red-700 hover:bg-red-50'
-                                : 'inline-flex h-8 items-center rounded bg-[#261305] px-2.5 text-xs font-semibold text-[#FFF9F3] hover:bg-[#371E0B]'
-                            }
-                          >
-                            {nextState === 'cancelled' && (
-                              <XCircle className="h-3 w-3" aria-hidden="true" />
-                            )}
-                            <span>{formatShowtimeStateLabel(nextState)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <AdminShowtimesTable
+          showtimes={filteredShowtimes}
+          moviesById={moviesById}
+          loading={loading && showtimes.length === 0}
+          isRefreshing={loading && showtimes.length > 0}
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          onEdit={openEditDrawer}
+          onOpenPricing={(st) => {
+            void handleOpenPricing(st);
+          }}
+          onRequestStateChange={(showtime, targetState) => {
+            setPendingStateAction({ showtime, targetState });
+          }}
+        />
       )}
 
-      {/* Edit Showtime Panel */}
-      {editingShowtime && (
-        <form
-          onSubmit={handleSaveEdit}
-          className="rounded-xl border border-[#261305] bg-white p-5 space-y-3"
-        >
-          <h2 className="text-base font-bold">
-            Chỉnh sửa suất chiếu: {editingShowtime.movieTitle ?? editingShowtime.id}
-          </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="edit-format" className="mb-1 block text-xs font-semibold">
-                Định dạng
-              </label>
-              <select
-                id="edit-format"
-                value={editFormat}
-                onChange={(e) => setEditFormat(e.target.value as ShowtimeFormat)}
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                {SHOWTIME_FORMATS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="edit-subtitle" className="mb-1 block text-xs font-semibold">
-                Phụ đề / Lồng tiếng
-              </label>
-              <select
-                id="edit-subtitle"
-                value={editSubtitle}
-                onChange={(e) => setEditSubtitle(e.target.value as SubtitleType)}
-                className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm"
-              >
-                {SUBTITLE_TYPES.map((st) => (
-                  <option key={st} value={st}>
-                    {formatSubtitleLabel(st) ?? st}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditingShowtime(null)}
-              className="h-9 rounded-lg border border-[#D7C4B0] px-4 text-xs font-semibold"
-            >
-              Đóng
-            </button>
-            <button
-              type="submit"
-              disabled={editSaving}
-              className="h-9 rounded-lg bg-[#B85200] px-4 text-xs font-semibold text-[#FFF9F3]"
-            >
-              {editSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
-            </button>
-          </div>
-        </form>
-      )}
+      {/* Drawers & Confirmation Dialog */}
+      <ShowtimeFormDrawer
+        open={formDrawerOpen}
+        mode={formDrawerMode}
+        initialShowtime={editingShowtime}
+        movies={movies}
+        cinemas={cinemas}
+        auditoriums={drawerAuditoriums}
+        scopedCinemaId={scopedCinemaId}
+        submitting={formSubmitting}
+        serverError={formServerError}
+        onCinemaChange={handleLoadAuditoriums}
+        onClose={() => setFormDrawerOpen(false)}
+        onSubmitCreate={handleSubmitCreate}
+        onSubmitEdit={handleSubmitEdit}
+      />
 
-      {/* Pricing Editor Panel */}
-      {pricingShowtime && (
-        <form
-          onSubmit={handleSavePricing}
-          className="rounded-xl border border-[#261305] bg-white p-5 space-y-4"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold">
-              Cấu hình giá vé (VNĐ) — {pricingShowtime.movieTitle ?? pricingShowtime.id} (
-              {formatShowtimeTime(pricingShowtime.startsAt)})
-            </h2>
-            {!canEditPrices && (
-              <span className="rounded bg-[#FFF2E2] px-2 py-0.5 text-xs font-semibold text-[#9A4600]">
-                Chỉ Manager / Admin được sửa giá
-              </span>
-            )}
-          </div>
+      <TicketPricingDrawer
+        showtime={pricingShowtime}
+        canEditPrices={canEditPrices}
+        loading={pricingLoading}
+        saving={pricingSaving}
+        error={pricingError}
+        priceInputs={priceInputs}
+        onChangePrice={(seatType, value) =>
+          setPriceInputs((prev) => ({ ...prev, [seatType]: value }))
+        }
+        onClose={() => setPricingShowtime(null)}
+        onSubmit={(e) => {
+          void handleSavePricing(e);
+        }}
+      />
 
-          {pricingError && (
-            <p role="alert" className="rounded bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-              {pricingError}
-            </p>
-          )}
-
-          {pricingLoading ? (
-            <p className="text-xs text-[#5C4433]">Đang tải giá vé...</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {SEAT_TYPES.map((seatType) => (
-                <div key={seatType}>
-                  <label htmlFor={`price-${seatType}`} className="mb-1 block text-xs font-semibold uppercase">
-                    Giá ghế {seatType} (VNĐ)
-                  </label>
-                  <input
-                    id={`price-${seatType}`}
-                    type="number"
-                    min={0}
-                    step={1000}
-                    disabled={!canEditPrices}
-                    value={priceInputs[seatType]}
-                    onChange={(e) =>
-                      setPriceInputs((prev) => ({ ...prev, [seatType]: e.target.value }))
-                    }
-                    placeholder="Ví dụ: 95000"
-                    className="h-10 w-full rounded-lg border border-[#8B7265] px-3 text-sm disabled:bg-[#F2DFCA]/40"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setPricingShowtime(null)}
-              className="h-9 rounded-lg border border-[#D7C4B0] px-4 text-xs font-semibold"
-            >
-              Đóng
-            </button>
-            {canEditPrices && (
-              <button
-                type="submit"
-                disabled={pricingSaving}
-                className="h-9 rounded-lg bg-[#B85200] px-4 text-xs font-semibold text-[#FFF9F3] hover:bg-[#9A4600]"
-              >
-                {pricingSaving ? 'Đang lưu...' : 'Lưu giá vé'}
-              </button>
-            )}
-          </div>
-        </form>
-      )}
+      <ConfirmStateDialog
+        pendingAction={pendingStateAction}
+        submitting={stateUpdating}
+        onCancel={() => setPendingStateAction(null)}
+        onConfirm={() => {
+          void handleConfirmStateChange();
+        }}
+      />
     </div>
   );
 }
-
