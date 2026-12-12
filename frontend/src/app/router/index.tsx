@@ -56,7 +56,7 @@ function withRouteSuspense(element: ReactNode) {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6">
+        <div className="mx-auto min-h-[60vh] max-w-[1280px] px-4 py-12 sm:px-6">
           <LoadingState message="Đang tải trang..." />
         </div>
       }

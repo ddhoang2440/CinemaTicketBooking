@@ -404,10 +404,10 @@ describe('TV3 Showtimes, Pricing, Seat Selection & Seat Holding', () => {
     );
 
     expect((await screen.findAllByText('Mai')).length).toBeGreaterThanOrEqual(1);
-    const priceButtons = screen.getAllByRole('button', { name: 'Giá vé' });
+    const priceButtons = screen.getAllByRole('button', { name: /Giá vé/i });
     fireEvent.click(priceButtons[0]!);
 
-    const stdInput = await screen.findByLabelText(/Giá ghế standard/i);
+    const stdInput = await screen.findByLabelText(/Standard/i);
     fireEvent.change(stdInput, { target: { value: '105000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu giá vé' }));
 

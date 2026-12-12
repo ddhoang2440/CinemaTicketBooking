@@ -31,7 +31,9 @@
     "dev:frontend": "npm --workspace @cinema/frontend run dev",
     "dev:core": "npm --workspace @cinema/core-service run dev",
     "dev:payment": "npm --workspace @cinema/payment-service run dev",
-    "dev:notification": "npm --workspace @cinema/notification-service run dev"
+    "dev:notification": "npm --workspace @cinema/notification-service run dev",
+    "db:seed:realistic": "npm --workspace @cinema/core-service run db:seed:realistic --",
+    "db:seed:realistic:clean": "npm --workspace @cinema/core-service run db:seed:realistic:clean"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

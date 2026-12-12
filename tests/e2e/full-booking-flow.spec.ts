@@ -13,10 +13,20 @@ test.describe('Full CinemaTicketBooking E2E Business Flow', () => {
     const showtimesRes = await request.get(`${API_BASE}/showtimes?state=on_sale&pageSize=20`);
     expect(showtimesRes.ok()).toBeTruthy();
     const showtimesBody = (await showtimesRes.json()) as {
-      data: Array<{ id: string; movieId: string; startsAt: string; format: string; movieTitle?: string }>;
+      data: Array<{
+        id: string;
+        movieId: string;
+        startsAt: string;
+        format: string;
+        movieTitle?: string;
+        isSoldOut?: boolean;
+        availableSeatsCount?: number;
+      }>;
     };
     const nowIso = new Date().toISOString();
-    const target = showtimesBody.data.find((s) => s.startsAt > nowIso);
+    const target = showtimesBody.data.find(
+      (s) => s.startsAt > nowIso && !s.isSoldOut && (s.availableSeatsCount ?? 1) > 0,
+    );
     test.skip(!target, 'No upcoming on_sale showtime in DB');
 
     const targetDate = new Intl.DateTimeFormat('en-CA', {
@@ -132,9 +142,21 @@ test.describe('Full CinemaTicketBooking E2E Business Flow', () => {
   }) => {
     const showtimesRes = await request.get(`${API_BASE}/showtimes?state=on_sale&pageSize=20`);
     const showtimesBody = (await showtimesRes.json()) as {
-      data: Array<{ id: string; startsAt: string }>;
+      data: Array<{
+        id: string;
+        movieId: string;
+        cinemaId: string;
+        startsAt: string;
+        isSoldOut?: boolean;
+        availableSeatsCount?: number;
+      }>;
     };
-    const target = showtimesBody.data.find((s) => s.startsAt > new Date().toISOString());
+    const target = showtimesBody.data.find(
+      (s) =>
+        s.startsAt > new Date().toISOString() &&
+        !s.isSoldOut &&
+        (s.availableSeatsCount ?? 1) > 0,
+    );
     test.skip(!target, 'No upcoming on_sale showtime in DB');
 
     await page.goto('/login');
@@ -146,6 +168,8 @@ test.describe('Full CinemaTicketBooking E2E Business Flow', () => {
     // Navigate via SPA to /showtimes -> /booking/seats/:id
     await page.getByRole('link', { name: 'Lịch chiếu', exact: true }).first().click();
     await expect(page).toHaveURL(/\/showtimes/);
+    await page.locator('#filter-movie').selectOption(target!.movieId);
+    await page.locator('#filter-cinema').selectOption(target!.cinemaId);
 
     const targetDate = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Ho_Chi_Minh',
@@ -162,7 +186,7 @@ test.describe('Full CinemaTicketBooking E2E Business Flow', () => {
 
     const dateBtn = page.getByRole('radio', { name: new RegExp(targetDate.slice(8, 10) + '[/-]' + targetDate.slice(5, 7)) }).first();
     await dateBtn.click();
-    await page.getByRole('button', { name: new RegExp(targetTime) }).first().click();
+    await page.locator('button:not([disabled])', { hasText: new RegExp(targetTime) }).first().click();
     await page.getByRole('button', { name: /Chọn ghế/i }).click();
     await expect(page).toHaveURL(/\/booking\/seats/);
 
@@ -216,63 +240,76 @@ test.describe('Full CinemaTicketBooking E2E Business Flow', () => {
     await page.getByRole('link', { name: 'Lịch chiếu & Giá vé' }).click();
     await expect(page).toHaveURL(/\/admin\/showtimes/);
 
-    // 1. Create a showtime on 2026-12-16 (unique future slot)
+    // 1. Create a showtime on 2026-12-17 (unique future slot)
     await page.getByRole('button', { name: /Tạo suất chiếu/i }).click();
-    const createForm = page.locator('form', { hasText: /Tạo suất chiếu mới/i });
-    await createForm.getByLabel('Phim').selectOption({ label: 'Những Mảnh Ghép Cảm Xúc 2 (96p)' });
-    await createForm.getByLabel('Rạp chiếu').selectOption({ label: 'Cinema Sài Gòn Center' });
-    const roomSelect = createForm.getByLabel('Phòng chiếu');
+    const drawer = page.getByRole('dialog');
+    await drawer.getByLabel('Phim').selectOption({ label: 'Những Mảnh Ghép Cảm Xúc 2 (96 phút)' });
+    await drawer.getByLabel('Rạp chiếu').selectOption({ label: 'Cinema Sài Gòn Center' });
+    const roomSelect = drawer.getByLabel('Phòng chiếu');
     await expect(roomSelect.locator('option')).not.toHaveCount(1);
     await roomSelect.selectOption({ index: 1 });
-    const uniqueDateTimeLocal = `2026-12-16T${String(10 + (Date.now() % 10)).padStart(2, '0')}:00`;
-    await createForm.getByLabel('Giờ bắt đầu').fill(uniqueDateTimeLocal);
+    const futureDay = String(1 + (Math.floor(Date.now() / 1000) % 28)).padStart(2, '0');
+    const targetIsoDate = `2027-02-${futureDay}`;
+    const targetDisplayDate = `${futureDay}/02/2027`;
+    await drawer.getByLabel('Ngày chiếu').fill(targetIsoDate);
+    const uniqueHour = `${String(8 + (Date.now() % 12)).padStart(2, '0')}:00`;
+    await drawer.getByLabel('Giờ bắt đầu').fill(uniqueHour);
 
     const createPromise = page.waitForResponse(
       (res) => res.url().endsWith('/api/v1/showtimes') && res.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: /Lưu suất chiếu/i }).click();
+    await drawer.getByRole('button', { name: /Lưu suất chiếu/i }).click();
     const createRes = await createPromise;
     expect(createRes.status()).toBe(201);
     const createdId = ((await createRes.json()) as { data: { id: string } }).data.id;
+    await page.getByLabel('Lọc theo ngày chiếu').fill(targetIsoDate);
 
     // 2. Edit format -> 3D on the created row
-    const row = page.locator('tr', { hasText: '16/12/2026' }).first();
+    const row = page
+      .locator('tr', { hasText: targetDisplayDate })
+      .filter({ hasText: uniqueHour })
+      .first();
     await expect(row).toBeVisible();
-    await row.getByRole('button', { name: /Sửa|Chỉnh sửa/i }).click();
-    const editForm = page.locator('form', { hasText: /Chỉnh sửa suất chiếu/i });
-    await editForm.locator('select').first().selectOption('3D');
+    await row.getByRole('button', { name: /Sửa/i }).click();
+    const editDrawer = page.getByRole('dialog');
+    await editDrawer.getByLabel('Định dạng').selectOption('3D');
     const patchPromise = page.waitForResponse(
       (res) => res.url().includes(`/showtimes/${createdId}`) && res.request().method() === 'PATCH',
     );
-    await editForm.getByRole('button', { name: /Lưu thay đổi/i }).click();
+    await editDrawer.getByRole('button', { name: /Lưu thay đổi/i }).click();
     expect((await patchPromise).status()).toBe(200);
 
-    // 3. Transition state draft -> on_sale
+    // 3. Transition state draft -> on_sale via contextual More menu + ConfirmStateDialog
+    await row.getByRole('button', { name: /Thao tác khác/i }).click();
+    await page.getByRole('menuitem', { name: /Đang mở bán/i }).click();
     const statePromise = page.waitForResponse(
       (res) =>
         res.url().includes(`/showtimes/${createdId}/state`) && res.request().method() === 'PATCH',
     );
-    await row.getByRole('button', { name: /Mở bán/i }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận' }).click();
     expect((await statePromise).status()).toBe(200);
 
     // 4. Update ticket pricing (standard = 115000)
     await row.getByRole('button', { name: /Giá vé/i }).click();
-    const priceForm = page.locator('form', { hasText: /Cấu hình giá vé/i });
-    await priceForm.locator('input[type="number"]').first().fill('115000');
+    const priceDrawer = page.getByRole('dialog');
+    await priceDrawer.locator('input[type="number"]').first().fill('115000');
     const pricePromise = page.waitForResponse(
       (res) =>
         res.url().includes(`/showtimes/${createdId}/prices`) && res.request().method() === 'PUT',
     );
-    await priceForm.getByRole('button', { name: /Lưu giá vé/i }).click();
+    await priceDrawer.getByRole('button', { name: /Lưu giá vé/i }).click();
     expect((await pricePromise).status()).toBe(200);
 
     // 5. F5 reload Admin page -> HttpOnly /auth/refresh keeps Admin session & persisted data intact
     await page.reload();
-    await expect(page.getByRole('heading', { name: /Quản lý Lịch chiếu/i })).toBeVisible();
-    await expect(page.locator('tr', { hasText: '16/12/2026' }).first()).toContainText('3D');
+    await expect(page.getByRole('heading', { name: /Suất chiếu & Giá vé/i })).toBeVisible();
+    await page.getByLabel('Lọc theo ngày chiếu').fill(targetIsoDate);
+    await expect(
+      page.locator('tr', { hasText: targetDisplayDate }).filter({ hasText: uniqueHour }).first(),
+    ).toContainText('3D');
 
     // 6. Verify customer-facing /showtimes reflects the new showtime & 115.000 ₫ price
-    await page.goto('/showtimes?date=2026-12-16');
+    await page.goto('/showtimes?date=2026-12-17');
     await expect(page.getByText('115.000 ₫').first()).toBeVisible();
   });
 });

@@ -14,7 +14,9 @@
     "test:coverage": "vitest run --coverage",
     "db:migrate:latest": "knex --knexfile knexfile.ts migrate:latest",
     "db:migrate:rollback": "knex --knexfile knexfile.ts migrate:rollback",
-    "db:seed:run": "knex --knexfile knexfile.ts seed:run"
+    "db:seed:run": "knex --knexfile knexfile.ts seed:run",
+    "db:seed:realistic": "tsx scripts/seed-frequency.ts",
+    "db:seed:realistic:clean": "tsx scripts/seed-frequency.ts --clean"
   },
   "dependencies": {
     "@cinema/api-contracts": "*",
