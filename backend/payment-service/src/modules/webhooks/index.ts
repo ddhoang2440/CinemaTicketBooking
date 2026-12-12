@@ -1,10 +1,10 @@
 import type { ModuleDescriptor } from '../../common/types/index.js';
 
 /**
- * Module Boundary Placeholder: webhooks
+ * Module boundary: webhooks
  * Owner: TV4
  * Responsibility: HMAC-SHA256 webhook signature verification, replay protection, and event idempotency (D-09)
- * Note: Do not implement business logic during project scaffolding.
+ * Implementation: webhook.signature.ts, webhook.service.ts (BO-03)
  */
 export const WEBHOOKS_MODULE: ModuleDescriptor = {
   moduleName: 'webhooks',
