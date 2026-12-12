@@ -13,6 +13,7 @@ import {
 } from '../src/modules/auditoriums/index.js';
 import {
   CinemasService,
+  createCinemaBodySchema,
   type CinemaDto,
   type CreateCinemaInput,
   type ICinemasRepository,
@@ -310,6 +311,50 @@ describe('CA-02 — Unit Tests (Validators, JWT Auth, Helpers)', () => {
     expect(listMoviesQuerySchema.safeParse({ sortBy: 'id; DROP TABLE movies' }).success).toBe(
       false,
     );
+  });
+
+  it('validates cinema coordinates must both be valid numbers or both null', () => {
+    expect(
+      createCinemaBodySchema.safeParse({
+        name: 'Rạp A',
+        address: '123 Lê Lợi',
+        city: 'TP.HCM',
+        latitude: 10.7731,
+        longitude: 106.7009,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createCinemaBodySchema.safeParse({
+        name: 'Rạp B',
+        address: '123 Lê Lợi',
+        city: 'TP.HCM',
+        latitude: null,
+        longitude: null,
+      }).success,
+    ).toBe(true);
+
+    // Half-populated coordinate -> rejected
+    expect(
+      createCinemaBodySchema.safeParse({
+        name: 'Rạp C',
+        address: '123 Lê Lợi',
+        city: 'TP.HCM',
+        latitude: 10.7731,
+        longitude: null,
+      }).success,
+    ).toBe(false);
+
+    // Out of range latitude -> rejected
+    expect(
+      createCinemaBodySchema.safeParse({
+        name: 'Rạp D',
+        address: '123 Lê Lợi',
+        city: 'TP.HCM',
+        latitude: 95,
+        longitude: 106.7,
+      }).success,
+    ).toBe(false);
   });
 
   it('verifies valid HS256 JWT and rejects alg:none, expired, tampered, wrong iss/aud', () => {

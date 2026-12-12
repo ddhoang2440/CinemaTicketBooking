@@ -16,6 +16,9 @@ export type AgeRating = (typeof AGE_RATINGS)[number];
 export const SHOWTIME_FORMATS = ['2D', '3D', 'IMAX'] as const;
 export type ShowtimeFormat = (typeof SHOWTIME_FORMATS)[number];
 
+export const MOVIE_FORMATS = ['2D', '3D', 'IMAX', '4DX'] as const;
+export type MovieFormat = (typeof MOVIE_FORMATS)[number];
+
 export const MOVIE_SORT_FIELDS = ['releaseDate', 'title', 'createdAt', 'durationMin'] as const;
 export type MovieSortField = (typeof MOVIE_SORT_FIELDS)[number];
 
@@ -59,6 +62,11 @@ export const listMoviesQuerySchema = paginationQuerySchema
     q: z.string().trim().max(120).optional(),
     status: z.enum(MOVIE_STATUSES).optional(),
     ageRating: z.enum(AGE_RATINGS).optional(),
+    genre: z.string().trim().max(100).optional(),
+    isHot: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
     cinemaId: uuidSchema.optional(),
     date: calendarDateSchema.optional(),
     format: z.enum(SHOWTIME_FORMATS).optional(),
@@ -85,6 +93,13 @@ export const autocompleteMoviesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(20).default(8),
 });
 
+const movieFormatsSchema = z
+  .array(z.enum(MOVIE_FORMATS))
+  .min(1, 'At least one format is required')
+  .refine((items) => new Set(items).size === items.length, {
+    message: 'formats must not contain duplicates',
+  });
+
 export const createMovieBodySchema = z
   .object({
     title: z.string().trim().min(1, 'Title is required').max(255),
@@ -92,6 +107,13 @@ export const createMovieBodySchema = z
     durationMin: z.number().int().min(1).max(600),
     ageRating: z.enum(AGE_RATINGS).default('P'),
     posterUrl: posterUrlSchema.nullable().optional(),
+    backdropUrl: posterUrlSchema.nullable().optional(),
+    genre: z.string().trim().max(150).nullable().optional(),
+    director: z.string().trim().max(255).nullable().optional(),
+    cast: z.string().trim().max(2000).nullable().optional(),
+    trailerUrl: posterUrlSchema.nullable().optional(),
+    formats: movieFormatsSchema.default(['2D']),
+    isHot: z.boolean().default(false),
     releaseDate: calendarDateSchema.nullable().optional(),
     status: z.enum(MOVIE_STATUSES).default('now_showing'),
   })
@@ -104,6 +126,13 @@ export const updateMovieBodySchema = z
     durationMin: z.number().int().min(1).max(600).optional(),
     ageRating: z.enum(AGE_RATINGS).optional(),
     posterUrl: posterUrlSchema.nullable().optional(),
+    backdropUrl: posterUrlSchema.nullable().optional(),
+    genre: z.string().trim().max(150).nullable().optional(),
+    director: z.string().trim().max(255).nullable().optional(),
+    cast: z.string().trim().max(2000).nullable().optional(),
+    trailerUrl: posterUrlSchema.nullable().optional(),
+    formats: movieFormatsSchema.optional(),
+    isHot: z.boolean().optional(),
     releaseDate: calendarDateSchema.nullable().optional(),
     status: z.enum(MOVIE_STATUSES).optional(),
   })
