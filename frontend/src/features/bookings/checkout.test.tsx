@@ -49,7 +49,7 @@ describe('Checkout', () => {
       { ...page, user: null },
     );
     expect(screen.getByTestId('location')).toHaveTextContent(
-      '/login?returnTo=%2Fbooking%2Fcheckout%3FholdId%3Dhold-1',
+      '/login returnTo=/booking/checkout?holdId=hold-1',
     );
   });
 

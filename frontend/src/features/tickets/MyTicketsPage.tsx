@@ -140,7 +140,7 @@ export function MyTicketsPage() {
     const unauthorized = query.error instanceof ApiClientError && query.error.status === 401;
     content = unauthorized ? (
       <Notice tone="error" title="Phiên đăng nhập đã hết hạn">
-        <Link className="underline" to="/login?returnTo=%2Fmy-tickets">
+        <Link className="underline" to="/login" state={{ returnTo: '/my-tickets' }}>
           Đăng nhập lại
         </Link>{' '}
         để xem vé của bạn.

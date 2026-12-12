@@ -20,7 +20,13 @@ export const testUser: AuthUser = {
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+  const state = location.state as { returnTo?: string } | null;
+  return (
+    <div data-testid="location">
+      {`${location.pathname}${location.search}`}
+      {state?.returnTo ? ` returnTo=${state.returnTo}` : ''}
+    </div>
+  );
 }
 
 export function renderPage(
