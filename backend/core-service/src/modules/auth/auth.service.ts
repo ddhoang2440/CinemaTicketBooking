@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { getDb } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../common/errors/AppError.js';
@@ -15,6 +15,8 @@ import type { LoginInput, RegisterInput } from './auth.validator.js';
 
 const REFRESH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const EMAIL_VERIFICATION_TTL_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const PASSWORD_RESET_INVALID_MESSAGE = 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn';
 
 interface PublicUser {
   id: string;
@@ -44,6 +46,41 @@ function isEmailUniqueViolation(error: unknown): boolean {
     error.code === '23505' &&
     (error.constraint === 'uq_users_email' || error.constraint === 'uq_users_email_lower')
   );
+}
+
+async function sendAuthEmail(
+  templateCode: 'email_verification' | 'password_reset',
+  recipientEmail: string,
+  payload: Record<string, string>,
+  idempotencyKey: string,
+  userId: string,
+): Promise<void> {
+  try {
+    const serviceJwt = signServiceToken('notifications:send');
+    const response = await fetch(`${env.NOTIFICATION_SERVICE_URL}/internal/notifications/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${serviceJwt}`,
+      },
+      body: JSON.stringify({ templateCode, recipientEmail, payload, idempotencyKey }),
+      signal: AbortSignal.timeout(5_000),
+    });
+
+    if (!response.ok) {
+      logger.warn('Notification Service rejected auth email', {
+        status: response.status,
+        userId,
+        templateCode,
+      });
+    }
+  } catch (error) {
+    logger.warn('Failed to send auth email', {
+      userId,
+      templateCode,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 export async function registerUser(data: RegisterInput): Promise<{ id: string; email: string }> {
@@ -96,54 +133,171 @@ export async function registerUser(data: RegisterInput): Promise<{ id: string; e
     throw error;
   }
 
-  try {
-    const serviceJwt = signServiceToken('notifications:send');
-    const response = await fetch(`${env.NOTIFICATION_SERVICE_URL}/internal/notifications/send`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${serviceJwt}`,
-      },
-      body: JSON.stringify({
-        templateCode: 'email_verification',
-        recipientEmail: email,
-        payload: { name: data.fullName, verificationCode },
-        idempotencyKey: `verify_${user.id}`,
-      }),
-      signal: AbortSignal.timeout(5_000),
-    });
-
-    if (!response.ok) {
-      logger.warn('Notification Service rejected verification email', {
-        status: response.status,
-        userId: user.id,
-      });
-    }
-  } catch (error) {
-    logger.warn('Failed to send verification email', {
-      userId: user.id,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
+  await sendAuthEmail(
+    'email_verification',
+    email,
+    { name: data.fullName, verificationCode },
+    `verify_${user.id}_${randomUUID()}`,
+    user.id,
+  );
 
   return user;
+}
+
+export async function resendVerificationEmail(emailInput: string): Promise<void> {
+  const email = emailInput.trim().toLowerCase();
+  const now = new Date();
+  const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+
+  const user = await getDb().transaction(async (trx) => {
+    const pendingUser = await trx('users')
+      .whereRaw('LOWER(email) = ?', [email])
+      .forUpdate()
+      .first();
+    if (!pendingUser || pendingUser.status !== 'pending' || pendingUser.is_verified) {
+      return null;
+    }
+
+    await trx('email_verifications')
+      .where({ user_id: pendingUser.id, is_used: false })
+      .update({ is_used: true, consumed_at: now });
+    await trx('email_verifications').insert({
+      user_id: pendingUser.id,
+      token_hash: hashVerificationCode(code, env.JWT_SECRET),
+      expires_at: new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS),
+    });
+
+    return {
+      id: pendingUser.id as string,
+      email: pendingUser.email as string,
+      fullName: pendingUser.full_name as string,
+    };
+  });
+
+  if (user) {
+    await sendAuthEmail(
+      'email_verification',
+      user.email,
+      { name: user.fullName, verificationCode: code },
+      `verify_${user.id}_${randomUUID()}`,
+      user.id,
+    );
+  }
+}
+
+export async function requestPasswordReset(emailInput: string): Promise<void> {
+  const email = emailInput.trim().toLowerCase();
+  const rawToken = generateRandomToken();
+  const now = new Date();
+
+  const user = await getDb().transaction(async (trx) => {
+    const account = await trx('users')
+      .whereRaw('LOWER(email) = ?', [email])
+      .forUpdate()
+      .first();
+    if (!account || account.status !== 'active' || !account.is_verified) {
+      return null;
+    }
+
+    await trx('password_resets')
+      .where({ user_id: account.id, is_used: false })
+      .update({ is_used: true, consumed_at: now });
+    await trx('password_resets').insert({
+      user_id: account.id,
+      token_hash: hashToken(rawToken),
+      expires_at: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+    });
+
+    return {
+      id: account.id as string,
+      email: account.email as string,
+      fullName: account.full_name as string,
+    };
+  });
+
+  if (user) {
+    const resetUrl = new URL('/reset-password', env.WEB_ORIGIN);
+    resetUrl.searchParams.set('token', rawToken);
+    await sendAuthEmail(
+      'password_reset',
+      user.email,
+      { name: user.fullName, resetUrl: resetUrl.toString() },
+      `password_reset_${randomUUID()}`,
+      user.id,
+    );
+  }
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+  const db = getDb();
+  const tokenHash = hashToken(token);
+  const candidate = await db('password_resets').where({ token_hash: tokenHash }).first();
+  if (
+    !candidate ||
+    candidate.is_used ||
+    new Date(candidate.expires_at).getTime() <= Date.now()
+  ) {
+    throw new AppError(400, 'INVALID_PASSWORD_RESET_TOKEN', PASSWORD_RESET_INVALID_MESSAGE);
+  }
+
+  const passwordHash = await hashPassword(password);
+  const now = new Date();
+
+  await db.transaction(async (trx) => {
+    const user = await trx('users').where({ id: candidate.user_id }).forUpdate().first();
+    const reset = await trx('password_resets')
+      .where({ token_hash: tokenHash, user_id: candidate.user_id })
+      .forUpdate()
+      .first();
+
+    if (
+      !user ||
+      !reset ||
+      reset.is_used ||
+      new Date(reset.expires_at).getTime() <= now.getTime()
+    ) {
+      throw new AppError(400, 'INVALID_PASSWORD_RESET_TOKEN', PASSWORD_RESET_INVALID_MESSAGE);
+    }
+
+    await trx('users')
+      .where({ id: user.id })
+      .update({ password_hash: passwordHash, updated_at: now });
+    await trx('password_resets')
+      .where({ user_id: user.id, is_used: false })
+      .update({ is_used: true, consumed_at: now });
+    await trx('refresh_sessions')
+      .where({ user_id: user.id, is_revoked: false })
+      .update({ is_revoked: true, revoked_at: now, updated_at: now });
+  });
 }
 
 export async function verifyEmail(verificationCode: string): Promise<void> {
   const db = getDb();
   const tokenHash = hashVerificationCode(verificationCode, env.JWT_SECRET);
   const now = new Date();
+  const candidate = await db('email_verifications').where({ token_hash: tokenHash }).first();
+
+  if (!candidate) {
+    throw new AppError(
+      400,
+      'INVALID_VERIFICATION_TOKEN',
+      'Token xác thực không hợp lệ hoặc đã hết hạn',
+    );
+  }
 
   await db.transaction(async (trx) => {
+    const user = await trx('users').where({ id: candidate.user_id }).forUpdate().first();
     const verification = await trx('email_verifications')
-      .where({ token_hash: tokenHash })
+      .where({ id: candidate.id, user_id: candidate.user_id })
       .forUpdate()
       .first();
-
     if (
+      !user ||
       !verification ||
       verification.is_used ||
-      new Date(verification.expires_at).getTime() <= now.getTime()
+      new Date(verification.expires_at).getTime() <= now.getTime() ||
+      user.status !== 'pending' ||
+      user.is_verified
     ) {
       throw new AppError(
         400,
@@ -156,7 +310,7 @@ export async function verifyEmail(verificationCode: string): Promise<void> {
       .where({ id: verification.id, is_used: false })
       .update({ is_used: true, consumed_at: now });
     await trx('users')
-      .where({ id: verification.user_id, status: 'pending' })
+      .where({ id: user.id, status: 'pending' })
       .update({ status: 'active', is_verified: true, verified_at: now, updated_at: now });
   });
 }

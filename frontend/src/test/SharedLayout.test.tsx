@@ -87,7 +87,7 @@ describe('CINEMAHUB Shared Layout & Brand Components', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('Auth Form')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Trang chủ' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CINEMAHUB Trang chủ' })).toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
