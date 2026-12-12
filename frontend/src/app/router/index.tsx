@@ -16,6 +16,8 @@ import {
   ResetPasswordPage,
   VerifyEmailPage,
 } from '@/features/auth';
+import { SeatSelectionPage } from '@/features/seats';
+import { AdminShowtimesPage, ShowtimesDiscoveryPage } from '@/features/showtimes';
 
 const CheckinPage = lazy(() =>
   import('@/features/checkins/CheckinPage').then((m) => ({ default: m.CheckinPage })),
@@ -39,7 +41,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: 'movies', element: <FeaturePendingPage title="Danh sách Phim" owner="TV2" /> },
       { path: 'cinemas', element: <FeaturePendingPage title="Hệ thống Rạp chiếu" owner="TV2" /> },
-      { path: 'showtimes', element: <FeaturePendingPage title="Lịch chiếu phim" owner="TV3" /> },
+      { path: 'showtimes', element: <ShowtimesDiscoveryPage /> },
       { path: 'my-tickets', element: <FeaturePendingPage title="Vé của tôi" owner="TV4" /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: '*', element: <NotFoundPage /> },
@@ -58,7 +60,8 @@ export const routes: RouteObject[] = [
   {
     element: <BookingLayout />,
     children: [
-      { path: 'booking/seats', element: <FeaturePendingPage title="Chọn ghế ngồi" owner="TV3" /> },
+      { path: 'booking/seats', element: <SeatSelectionPage /> },
+      { path: 'booking/seats/:showtimeId', element: <SeatSelectionPage /> },
       { path: 'booking/checkout', element: <FeaturePendingPage title="Thanh toán đặt vé" owner="TV4" /> },
       { path: 'booking/result', element: <FeaturePendingPage title="Kết quả đặt vé" owner="TV4" /> },
     ],
@@ -76,7 +79,7 @@ export const routes: RouteObject[] = [
           </Suspense>
         ),
       },
-      { path: 'showtimes', element: <FeaturePendingPage title="Quản lý Lịch chiếu & Giá vé" owner="TV3" /> },
+      { path: 'showtimes', element: <AdminShowtimesPage /> },
       { path: 'movies', element: <FeaturePendingPage title="Quản lý Phim" owner="TV2" /> },
       { path: 'cinemas', element: <FeaturePendingPage title="Quản lý Rạp & Phòng chiếu" owner="TV2" /> },
       {
