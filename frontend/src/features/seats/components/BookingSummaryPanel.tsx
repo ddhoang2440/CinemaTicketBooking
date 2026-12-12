@@ -87,18 +87,21 @@ export function BookingSummaryPanel({
   return (
     <aside
       aria-label="Tóm tắt đặt vé"
-      className="rounded-xl border border-[#D7C4B0] bg-white p-5 text-[#261305] lg:sticky lg:top-[88px]"
+      className="rounded-2xl border border-[#E5D2BC] bg-white p-6 text-[#261305] shadow-sm lg:sticky lg:top-[88px]"
     >
-      <h2 className="border-b border-[#E5D2BC] pb-3 text-lg font-bold">Tóm tắt đặt vé</h2>
+      <h2 className="text-lg font-bold text-[#261305]">Tóm tắt đặt vé</h2>
 
-      <div className="mt-4 space-y-1.5 text-sm">
-        <p className="font-bold text-[#261305]">{showtime.movieTitle ?? 'Phim đã chọn'}</p>
-        <p className="text-[#5C4433]">{showtime.cinemaName ?? 'Rạp CINEMAHUB'}</p>
+      <div className="mt-4 space-y-1 rounded-xl bg-[#FFF3E3] p-4 text-sm">
+        <p className="font-bold text-[#261305]">
+          {showtime.movieTitle ?? 'Phim đã chọn'} ({showtime.format}
+          {subtitleLabel ? ` ${subtitleLabel}` : ''})
+        </p>
+        <p className="text-[#5C4433]">
+          {showtime.cinemaName ?? 'Rạp CINEMAHUB'}
+          {showtime.auditoriumName ? ` — ${showtime.auditoriumName}` : ''}
+        </p>
         <p className="text-xs text-[#5C4433]">
-          {formatShowtimeDate(showtime.startsAt)} • {formatShowtimeTime(showtime.startsAt)} •{' '}
-          {showtime.format}
-          {subtitleLabel ? ` (${subtitleLabel})` : ''}
-          {showtime.auditoriumName ? ` • ${showtime.auditoriumName}` : ''}
+          {formatShowtimeDate(showtime.startsAt)} • {formatShowtimeTime(showtime.startsAt)}
         </p>
       </div>
 
@@ -128,60 +131,56 @@ export function BookingSummaryPanel({
       )}
 
       {/* Selected Seats */}
-      <div className="mt-4 border-t border-[#E5D2BC] pt-4">
-        <div className="flex items-center justify-between text-xs font-semibold uppercase text-[#5C4433]">
-          <span>Ghế đã chọn</span>
-          <span>{selectedSeats.length} / 8 ghế</span>
-        </div>
-        {selectedSeats.length === 0 ? (
-          <p className="mt-2 text-sm text-[#5C4433]">Chưa chọn ghế</p>
-        ) : (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {selectedSeats.map((s) => (
-              <span
-                key={s.id}
-                className="rounded border border-[#D7C4B0] bg-[#FFF9F3] px-2 py-0.5 text-xs font-semibold text-[#261305]"
-              >
-                {getSeatLabel(s)}
-              </span>
-            ))}
-          </div>
-        )}
+      <div className="mt-4 flex items-baseline justify-between gap-2 text-sm">
+        <span className="text-[#5C4433]">Ghế đã chọn:</span>
+        <span className="text-right font-bold text-[#261305]">
+          {selectedSeats.length === 0
+            ? 'Chưa chọn ghế'
+            : `${selectedSeats.map(getSeatLabel).join(', ')} (${selectedSeats.length} ghế)`}
+        </span>
       </div>
 
       {/* Authoritative Backend Price Breakdown */}
-      <div className="mt-4 border-t border-[#E5D2BC] pt-4">
-        <h3 className="text-xs font-semibold uppercase text-[#5C4433]">Chi tiết giá vé</h3>
-
+      <div className="mt-3">
         {selectedSeats.length === 0 ? (
-          <p className="mt-2 text-xs text-[#5C4433]">Chọn ghế để xem báo giá từ hệ thống.</p>
+          <p className="text-xs text-[#5C4433]">Chọn ghế để xem báo giá từ hệ thống.</p>
         ) : quoteLoading ? (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-[#5C4433]">
+          <p className="flex items-center gap-1.5 text-xs text-[#5C4433]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             <span>Đang tính giá từ máy chủ...</span>
           </p>
         ) : quoteError ? (
-          <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+          <p role="alert" className="text-xs font-medium text-red-700">
             {quoteError}
           </p>
         ) : (
-          <ul className="mt-2 space-y-1.5 text-sm">
+          <ul className="space-y-1.5 text-sm">
             {groupedQuote.map((row) => (
-              <li key={row.seatType} className="flex items-center justify-between">
+              <li key={row.seatType} className="flex items-center justify-between gap-2">
                 <span className="text-[#5C4433]">
-                  Ghế {SEAT_TYPE_LABELS[row.seatType] ?? row.seatType} × {row.count}
+                  {row.count} × Ghế {SEAT_TYPE_LABELS[row.seatType] ?? row.seatType} (
+                  {formatVnd(Math.round(row.subtotalVnd / row.count))})
                 </span>
-                <span className="font-medium tabular-nums">{formatVnd(row.subtotalVnd)}</span>
+                <span className="font-semibold tabular-nums">{formatVnd(row.subtotalVnd)}</span>
               </li>
             ))}
           </ul>
         )}
 
-        <div className="mt-3 flex items-center justify-between border-t border-[#E5D2BC] pt-3">
-          <span className="text-sm font-semibold">Tổng tiền vé</span>
-          <span data-testid="summary-total-vnd" className="text-xl font-bold text-[#9A4600]">
-            {formatVnd(displayTotalVnd)}
-          </span>
+        <div className="mt-4 space-y-2 border-t border-[#E5D2BC] pt-3.5 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-[#5C4433]">Tiền vé:</span>
+            <span className="font-semibold tabular-nums">{formatVnd(displayTotalVnd)}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg bg-[#FFF3E3] px-3.5 py-2.5">
+            <span className="font-bold text-[#261305]">Tổng tạm tính:</span>
+            <span
+              data-testid="summary-total-vnd"
+              className="text-base font-bold tabular-nums text-[#261305]"
+            >
+              {formatVnd(displayTotalVnd)}
+            </span>
+          </div>
         </div>
       </div>
 
