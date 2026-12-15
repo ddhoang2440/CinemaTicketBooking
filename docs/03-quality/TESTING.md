@@ -53,3 +53,15 @@ Suite core cần toàn bộ migration của `core-service` (Auth, CA-01, SH-01, 
 Đăng ký phát mã xác thực 6 chữ số; Core chỉ lưu HMAC hash và mã hết hạn sau 15 phút. Endpoint xác thực nhận `verificationCode`. Integration test kiểm tra các hành vi này cùng luồng register/verify/login/refresh/logout.
 
 Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/auth.api.integration.test.ts`. Nếu không có test database URL, suite được skip. Core API, auth service và database không bị mock; chỉ outbound HTTP tới Notification Service được stub để test không gửi email thật.
+
+### Booking → payment → refund integration test (BO-05)
+
+`backend/core-service/tests/bo05-booking-payment.integration.test.ts` chạy `core-service` và `payment-service` thật trong cùng một tiến trình (mỗi app một cổng ngẫu nhiên, gọi nhau qua HTTP thật) trên một database mới có migration của cả schema `core` và `payment`; không mock service nào (sự cố `payment-service` được giả lập bằng cách cho server trả `503`). Suite đi hết chuỗi giữ ghế → đặt vé → thanh toán → webhook ký HMAC → vé QR → hủy → hoàn tiền và đối chiếu trạng thái tiền và ghế ở cả hai schema:
+
+- Cùng một webhook gửi 5 lần đồng thời chỉ được xử lý một lần; mã QR trả cho khách khớp hash lưu ở `core.tickets` (CT-07).
+- Thanh toán thất bại: không phát hành vé, không giữ chỗ.
+- Thanh toán đến sau khi hold hết hạn: đơn `expired`, payment `refunded` kèm refund `hold_expired_compensation`, ghế được giữ lại bởi thành viên khác (CT-08).
+- Hủy vé (CT-10), kể cả khi `payment-service` tạm ngừng: đơn ở `cancellation_pending`, thử lại thì hoàn tiền đủ (`customer_cancelled`) và ghế bán lại được.
+- Khách chưa đăng nhập bị từ chối (`401`) vì đặt vé là member-only (D-08 revised).
+
+Dùng chung biến `BO01_TEST_DATABASE_URL` (không có thì suite được skip). Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/bo05-booking-payment.integration.test.ts`.
