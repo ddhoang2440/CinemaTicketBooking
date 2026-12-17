@@ -32,6 +32,18 @@ export const loginSchema = z.object({
     .strict(),
 });
 
+export const googleLoginSchema = z.object({
+  body: z
+    .object({
+      idToken: z
+        .string()
+        .min(1)
+        .max(8192)
+        .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/),
+    })
+    .strict(),
+});
+
 export const verifyEmailSchema = z.object({
   body: z
     .object({
@@ -75,3 +87,4 @@ export const resetPasswordSchema = z.object({
 // Type inference (Nếu bạn cần dùng ở Controller)
 export type RegisterInput = z.infer<typeof registerSchema>['body'];
 export type LoginInput = z.infer<typeof loginSchema>['body'];
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>['body'];

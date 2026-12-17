@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { GoogleOAuthProvider } from '@react-oauth/google';
 import { useState, type ReactNode } from 'react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { store } from '@/app/store';
@@ -9,6 +10,7 @@ export interface AppProvidersProps {
 }
 
 export function AppProviders({ children }: AppProvidersProps) {
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -25,9 +27,14 @@ export function AppProviders({ children }: AppProvidersProps) {
   return (
     <ReduxProvider store={store}>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {googleClientId ? (
+            <GoogleOAuthProvider clientId={googleClientId}>{children}</GoogleOAuthProvider>
+          ) : (
+            children
+          )}
+        </AuthProvider>
       </QueryClientProvider>
     </ReduxProvider>
   );
 }
-

@@ -49,6 +49,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-cinema_user}:${POSTGRES_PASSWORD:-cinema_dev_password_placeholder}@postgres:5432/${POSTGRES_DB:-cinema}
       REDIS_URL: redis://redis:6379
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JWT_ISSUER: ${JWT_ISSUER:-cinema-api}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-cinema-web}
       JWT_SECRET: ${JWT_SECRET:-replace_with_at_least_32_byte_random_secret_placeholder}
@@ -157,6 +158,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     container_name: cinema-web
     restart: unless-stopped
     ports:

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import knexFactory from 'knex';
@@ -11,12 +11,11 @@ import { seed as seedRoles } from '../db/seeds/00_roles.js';
 import { seed as seedCatalog } from '../db/seeds/01_catalog.js';
 
 // Needs a PostgreSQL URL with CREATEDB (any database); the suite creates and drops its own database.
-const adminUrl =
-  process.env.BO01_TEST_DATABASE_URL ??
-  process.env.SH01_TEST_DATABASE_URL;
+const adminUrl = process.env.BO01_TEST_DATABASE_URL ?? process.env.SH01_TEST_DATABASE_URL;
 
 const coreServiceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migrationsDir = path.join(coreServiceDir, 'db', 'migrations');
+const coreMigrationCount = readdirSync(migrationsDir).filter((file) => file.endsWith('.ts')).length;
 const hardenMigration = '20261123100000_harden_booking_integrity.ts';
 const initSql = path.resolve(
   coreServiceDir,
@@ -289,9 +288,9 @@ describe.skipIf(!adminUrl)(
       }
     }, 30_000);
 
-    it('applies all 25 core migrations (including 7 BO-01 migrations) with bigint money, named constraints, FK indexes and no cross-schema FK', async () => {
+    it('applies all core migrations (including 7 BO-01 migrations) with bigint money, named constraints, FK indexes and no cross-schema FK', async () => {
       const allApplied = await knex('core.knex_migrations');
-      expect(allApplied).toHaveLength(25);
+      expect(allApplied).toHaveLength(coreMigrationCount);
 
       const bo01Applied = await knex('core.knex_migrations')
         .where('name', 'like', '20261122170%')
@@ -469,7 +468,11 @@ describe.skipIf(!adminUrl)(
 
     it('rejects invalid booking owner, status and negative total', async () => {
       const cases: Array<[string, Record<string, unknown>, string]> = [
-        ['neither user nor guest token', { user_id: null, guest_token_hash: null }, 'chk_bookings_owner'],
+        [
+          'neither user nor guest token',
+          { user_id: null, guest_token_hash: null },
+          'chk_bookings_owner',
+        ],
         ['user and guest token', { user_id: 'USER', guest_token_hash: 'h' }, 'chk_bookings_owner'],
         ['unknown status', { status: 'paid' }, 'chk_bookings_status'],
         ['negative total', { total_vnd: -1 }, 'chk_bookings_total_nonnegative'],
@@ -739,9 +742,17 @@ describe.skipIf(!adminUrl)(
         seat_id: seatAId,
         qr_token_hash: `qr_${hex(8)}`,
       };
-      await expectPgError(knex('core.tickets').insert(reissue), '23505', 'uq_tickets_showtime_seat_live');
+      await expectPgError(
+        knex('core.tickets').insert(reissue),
+        '23505',
+        'uq_tickets_showtime_seat_live',
+      );
       await knex('core.tickets').where({ id: ticketA.id }).update({ status: 'used' });
-      await expectPgError(knex('core.tickets').insert(reissue), '23505', 'uq_tickets_showtime_seat_live');
+      await expectPgError(
+        knex('core.tickets').insert(reissue),
+        '23505',
+        'uq_tickets_showtime_seat_live',
+      );
 
       await expectPgError(
         knex('core.tickets').insert(await bookedTicket('revoked')),
@@ -894,10 +905,16 @@ describe.skipIf(!adminUrl)(
       expect(await queryObjects(ticketIndexesOwnedBy170400)).toEqual(ticketIndexesOwnedBy170400);
     }, 60_000);
 
-    it('rolls the 7 BO-01 migrations (plus Sprint 2 SH-03 additive migration) back and re-applies them cleanly', async () => {
+    it('rolls back BO-01 and later migrations, then re-applies them cleanly', async () => {
       await knex('core.seat_allocations').del();
-      for (let i = 0; i < 9; i += 1) {
+      let firstBo01Migration = await knex('core.knex_migrations')
+        .where({ name: '20261122170000_create_concessions_table.ts' })
+        .first();
+      while (firstBo01Migration) {
         await knex.migrate.down();
+        firstBo01Migration = await knex('core.knex_migrations')
+          .where({ name: '20261122170000_create_concessions_table.ts' })
+          .first();
       }
       const remaining = await knex('core.knex_migrations');
       expect(remaining).toHaveLength(16);
@@ -914,7 +931,7 @@ describe.skipIf(!adminUrl)(
 
       await knex.migrate.latest();
       const allApplied = await knex('core.knex_migrations');
-      expect(allApplied).toHaveLength(25);
+      expect(allApplied).toHaveLength(coreMigrationCount);
       const applied = await knex('core.knex_migrations')
         .where('name', 'like', '20261122170%')
         .orWhere('name', 'like', '20261123100000%');

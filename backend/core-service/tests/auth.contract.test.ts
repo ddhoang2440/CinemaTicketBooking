@@ -8,6 +8,7 @@ const authServiceMock = vi.hoisted(() => ({
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
   loginUser: vi.fn(),
+  loginWithGoogle: vi.fn(),
   refreshSession: vi.fn(),
   revokeRefreshSession: vi.fn(),
 }));
@@ -48,6 +49,28 @@ describe('ID-02: Auth Contract Tests', () => {
 
     expect(limitedResponse.status).toBe(429);
     expect(limitedResponse.body.error.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('rate limits repeated Google authentication requests', async () => {
+    const rateLimitApp = createApp();
+    rateLimitApp.set('trust proxy', 'loopback');
+
+    for (let requestNumber = 0; requestNumber < 10; requestNumber += 1) {
+      const response = await request(rateLimitApp)
+        .post('/api/v1/auth/google')
+        .set('X-Forwarded-For', '192.0.2.75')
+        .send({});
+      expect(response.status).toBe(422);
+    }
+
+    const limitedResponse = await request(rateLimitApp)
+      .post('/api/v1/auth/google')
+      .set('X-Forwarded-For', '192.0.2.75')
+      .send({});
+
+    expect(limitedResponse.status).toBe(429);
+    expect(limitedResponse.body.error.code).toBe('TOO_MANY_REQUESTS');
+    expect(authServiceMock.loginWithGoogle).not.toHaveBeenCalled();
   });
 
   it('registers a pending user and returns the standard envelope', async () => {
@@ -146,6 +169,62 @@ describe('ID-02: Auth Contract Tests', () => {
     expect(cookie).toContain('Path=/api/v1/auth');
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body.data).not.toHaveProperty('refreshToken');
+  });
+
+  it('accepts a verified Google ID token and keeps the refresh token in a secure cookie', async () => {
+    authServiceMock.loginWithGoogle.mockResolvedValue({
+      accessToken: 'google-access-token',
+      rawRefreshToken: 'google-refresh-token',
+      user: { id: 'google-user-id', email: 'google@example.com', role: 'customer' },
+    });
+
+    const response = await request(app)
+      .post('/api/v1/auth/google')
+      .set('X-Forwarded-For', '192.0.2.71')
+      .send({ idToken: 'header.payload.signature' });
+    const cookie = response.headers['set-cookie']?.[0] ?? '';
+
+    expect(response.status).toBe(200);
+    expect(authServiceMock.loginWithGoogle).toHaveBeenCalledWith('header.payload.signature');
+    expect(response.body.data.user.email).toBe('google@example.com');
+    expect(response.body.data).not.toHaveProperty('refreshToken');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Strict');
+  });
+
+  it('rejects malformed, injected, and XSS login input without forwarding it to authentication', async () => {
+    const injection = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '192.0.2.72')
+      .send({ email: "' OR 1=1 --", password: 'anything' });
+    const xss = await request(app)
+      .post('/api/v1/auth/google')
+      .set('X-Forwarded-For', '192.0.2.73')
+      .send({ idToken: '<script>alert(1)</script>' });
+
+    expect(injection.status).toBe(422);
+    expect(xss.status).toBe(422);
+    expect(xss.headers['content-type']).toContain('application/json');
+    expect(xss.text).not.toContain('<script>');
+    expect(authServiceMock.loginUser).not.toHaveBeenCalled();
+    expect(authServiceMock.loginWithGoogle).not.toHaveBeenCalled();
+  });
+
+  it('allows CORS only for the configured web origin', async () => {
+    const allowed = await request(app)
+      .options('/api/v1/auth/google')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST');
+    const denied = await request(app)
+      .options('/api/v1/auth/google')
+      .set('Origin', 'https://attacker.example')
+      .set('Access-Control-Request-Method', 'POST');
+
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+    expect(denied.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(denied.headers['access-control-allow-origin']).not.toBe('https://attacker.example');
   });
 
   it('rotates refresh cookies and rejects refresh without a cookie', async () => {

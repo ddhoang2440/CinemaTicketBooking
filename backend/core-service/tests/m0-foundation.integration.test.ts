@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -57,6 +58,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const migrationsDir = path.resolve(__dirname, '../db/migrations');
+const coreMigrationCount = readdirSync(migrationsDir).filter((file) => file.endsWith('.ts')).length;
 const seedsDir = path.resolve(__dirname, '../db/seeds');
 
 function base64UrlEncode(input: string | Buffer): string {
@@ -152,14 +154,9 @@ function buildTestExpressApp() {
     },
   );
 
-  app.post(
-    '/admin-only',
-    requireAuth,
-    requireRoles('admin'),
-    (req: Request, res: Response) => {
-      res.json({ data: { userId: req.auth?.type === 'user' ? req.auth.userId : null } });
-    },
-  );
+  app.post('/admin-only', requireAuth, requireRoles('admin'), (req: Request, res: Response) => {
+    res.json({ data: { userId: req.auth?.type === 'user' ? req.auth.userId : null } });
+  });
 
   app.post(
     '/internal/holds/confirm',
@@ -444,11 +441,8 @@ describe('M0 Foundation — Unit Tests (env, validators, pgErrors, auth/RBAC/ser
         exp: now + 300,
       });
       expect(
-        (
-          await request(testApp)
-            .get('/user-only')
-            .set('Authorization', `Bearer ${nonUuidSubToken}`)
-        ).status,
+        (await request(testApp).get('/user-only').set('Authorization', `Bearer ${nonUuidSubToken}`))
+          .status,
       ).toBe(401);
     });
 
@@ -653,22 +647,30 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
 
     await testDb?.destroy();
     if (adminClient && testDbName) {
-      await adminClient.query(`DROP DATABASE IF EXISTS "${testDbName}" WITH (FORCE)`).catch(() => undefined);
+      await adminClient
+        .query(`DROP DATABASE IF EXISTS "${testDbName}" WITH (FORCE)`)
+        .catch(() => undefined);
     }
     await adminClient?.end().catch(() => undefined);
     await container?.stop();
   }, 60_000);
 
-  it('runs all 25 migrations up -> down -> up, verifies payload_hash column, and runs all 3 seeds idempotently', async () => {
+  it('runs all core migrations up -> down -> up, verifies payload_hash, and runs all 3 seeds idempotently', async () => {
     const db = testDb!;
     await db.migrate.latest();
 
-    const applied = await db('core.knex_migrations').select<{ name: string }[]>('name').orderBy('id', 'asc');
-    expect(applied).toHaveLength(25);
+    const applied = await db('core.knex_migrations')
+      .select<{ name: string }[]>('name')
+      .orderBy('id', 'asc');
+    expect(applied).toHaveLength(coreMigrationCount);
     expect(applied[23]?.name).toBe('20261128120000_add_seat_hold_idempotency_hash.ts');
 
     const payloadHashCol = await db('information_schema.columns')
-      .select<{ data_type: string; character_maximum_length: number; is_nullable: string }>('data_type', 'character_maximum_length', 'is_nullable')
+      .select<{ data_type: string; character_maximum_length: number; is_nullable: string }>(
+        'data_type',
+        'character_maximum_length',
+        'is_nullable',
+      )
       .where({
         table_schema: 'core',
         table_name: 'seat_hold_groups',
@@ -681,8 +683,8 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
       is_nullable: 'YES',
     });
 
-    // Full 25-migration rollback -> empty core schema -> full re-apply
-    for (let i = 0; i < 25; i += 1) {
+    // Roll back the complete migration set before re-applying it.
+    for (let i = 0; i < coreMigrationCount; i += 1) {
       await db.migrate.down();
     }
 
@@ -694,22 +696,29 @@ describe('M0 Foundation — Real PostgreSQL 17 Integration Tests (Disposable Con
 
     await db.migrate.latest();
     const reapplied = await db('core.knex_migrations').select<{ name: string }[]>('name');
-    expect(reapplied).toHaveLength(25);
+    expect(reapplied).toHaveLength(coreMigrationCount);
 
     // Run all 3 seeds twice (verifying idempotency and seeded counts)
     await db.seed.run();
     await db.seed.run();
 
-    const [rolesCount, moviesCount, cinemasCount, auditoriumsCount, seatPairsCount, seatsCount, concessionsCount] =
-      await Promise.all([
-        db('core.roles').count<{ count: string }[]>('id as count'),
-        db('core.movies').count<{ count: string }[]>('id as count'),
-        db('core.cinemas').count<{ count: string }[]>('id as count'),
-        db('core.auditoriums').count<{ count: string }[]>('id as count'),
-        db('core.seat_pairs').count<{ count: string }[]>('id as count'),
-        db('core.seats').count<{ count: string }[]>('id as count'),
-        db('core.concessions').count<{ count: string }[]>('id as count'),
-      ]);
+    const [
+      rolesCount,
+      moviesCount,
+      cinemasCount,
+      auditoriumsCount,
+      seatPairsCount,
+      seatsCount,
+      concessionsCount,
+    ] = await Promise.all([
+      db('core.roles').count<{ count: string }[]>('id as count'),
+      db('core.movies').count<{ count: string }[]>('id as count'),
+      db('core.cinemas').count<{ count: string }[]>('id as count'),
+      db('core.auditoriums').count<{ count: string }[]>('id as count'),
+      db('core.seat_pairs').count<{ count: string }[]>('id as count'),
+      db('core.seats').count<{ count: string }[]>('id as count'),
+      db('core.concessions').count<{ count: string }[]>('id as count'),
+    ]);
 
     expect(Number(rolesCount[0]?.count)).toBe(4);
     expect(Number(moviesCount[0]?.count)).toBe(5);

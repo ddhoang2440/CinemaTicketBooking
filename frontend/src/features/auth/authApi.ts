@@ -73,14 +73,21 @@ export async function login(input: { email: string; password: string }): Promise
   return data.user;
 }
 
+export async function loginWithGoogle(idToken: string): Promise<AuthUser> {
+  const { data } = await apiFetch<LoginResponse>('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ idToken }),
+  });
+  tokenStorage.setAccessToken(data.accessToken);
+  return data.user;
+}
+
 async function refreshAccessToken(): Promise<void> {
   const { data } = await apiFetch<RefreshResponse>('/auth/refresh', { method: 'POST' });
   tokenStorage.setAccessToken(data.accessToken);
 }
 
-async function withAuthenticatedRequest<T>(
-  request: () => Promise<T>,
-): Promise<T> {
+async function withAuthenticatedRequest<T>(request: () => Promise<T>): Promise<T> {
   if (!tokenStorage.getAccessToken()) {
     await refreshAccessToken();
   }

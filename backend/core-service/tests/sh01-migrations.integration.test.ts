@@ -187,6 +187,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
     const tv3Subtitle = files.filter((file) => file.startsWith('20261205101000'));
     const op01Checkin = files.filter((file) => file.startsWith('20261205120000'));
     const ca03Catalog = files.filter((file) => file.startsWith('20261206100000'));
+    const googleIdentity = files.filter((file) => file.startsWith('20261213000000'));
 
     expect(id01).toHaveLength(5);
     expect(ca01).toHaveLength(6);
@@ -196,6 +197,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
     expect(tv3Subtitle).toEqual(['20261205101000_add_showtime_subtitle_type.ts']);
     expect(op01Checkin).toEqual(['20261205120000_create_checkin_and_audit_tables.ts']);
     expect(ca03Catalog).toEqual(['20261206100000_add_catalog_metadata_and_cinema_coords.ts']);
+    expect(googleIdentity).toEqual(['20261213000000_add_google_identity_to_users.ts']);
     expect(files).toEqual([
       ...id01,
       ...ca01,
@@ -205,6 +207,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
       ...tv3Subtitle,
       ...op01Checkin,
       ...ca03Catalog,
+      ...googleIdentity,
     ]);
   });
 });
