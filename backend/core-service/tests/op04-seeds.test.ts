@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatVietnamDateTime } from '@cinema/shared-utils';
-import { DEMO_USER_IDS, DEMO_USER_PASSWORD } from '../db/seeds/02_demo_users.js';
-import { DEMO_SHOWTIME_IDS, DEMO_SHOWTIMES } from '../db/seeds/03_showtimes_demo.js';
+import { DEMO_USER_IDS, DEMO_USER_PASSWORD } from '../db/seeds-demo/02_demo_users.js';
+import { DEMO_SHOWTIME_IDS, DEMO_SHOWTIMES } from '../db/seeds-demo/03_showtimes_demo.js';
 
 describe('OP-04 (SCRUM-49) — Demo Seeds & Timezone Verification', () => {
   it('seeds the required 20/12/2026 19:30 Asia/Ho_Chi_Minh showtime in UTC', () => {

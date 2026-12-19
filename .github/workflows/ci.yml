@@ -91,5 +91,9 @@ jobs:
       - name: Run tests across all workspaces
         run: npm run test
 
+      - name: Run Vietnamese demo seeds (OP-04 / SCRUM-49)
+        run: |
+          DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:demo
+
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet

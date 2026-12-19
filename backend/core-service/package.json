@@ -14,7 +14,8 @@
     "test:coverage": "vitest run --coverage",
     "db:migrate:latest": "knex --knexfile knexfile.ts migrate:latest",
     "db:migrate:rollback": "knex --knexfile knexfile.ts migrate:rollback",
-    "db:seed:run": "knex --knexfile knexfile.ts seed:run"
+    "db:seed:run": "knex --knexfile knexfile.ts seed:run",
+    "db:seed:demo": "knex --knexfile knexfile.ts seed:run --seed-directory=./db/seeds-demo"
   },
   "dependencies": {
     "@cinema/api-contracts": "*",

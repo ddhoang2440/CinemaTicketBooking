@@ -15,6 +15,7 @@ RUN npm --workspace=@cinema/shared-types run build && \
 CMD ["sh", "-c", "\
   DB_SCHEMA=core npm --workspace=@cinema/core-service run db:migrate:latest && \
   DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:run && \
+  DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:demo && \
   DB_SCHEMA=payment npm --workspace=@cinema/payment-service run db:migrate:latest && \
   DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:migrate:latest && \
   DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:seed:run \
