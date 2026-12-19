@@ -16,6 +16,8 @@
     "db:migrate:rollback": "knex --knexfile knexfile.ts migrate:rollback",
     "db:seed:run": "knex --knexfile knexfile.ts seed:run",
     "db:seed:demo": "knex --knexfile knexfile.ts seed:run --seed-directory=./db/seeds-demo",
+    "db:seed:realistic": "tsx scripts/seed-frequency.ts",
+    "db:seed:realistic:clean": "tsx scripts/seed-frequency.ts --clean"
   },
   "dependencies": {
     "@cinema/api-contracts": "*",
