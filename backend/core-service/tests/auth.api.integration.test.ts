@@ -32,6 +32,7 @@ interface NotificationRequestBody {
   payload: {
     name?: string;
     verificationCode?: string;
+    resetUrl?: string;
   };
 }
 
@@ -325,6 +326,89 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
 
     const users = await testDb!('users').whereRaw('LOWER(email) = ?', [email]);
     expect(users).toHaveLength(1);
+  });
+
+  it('resends a fresh verification code and invalidates the previous code', async () => {
+    const email = createEmail();
+    const registration = await post('/api/v1/auth/register').send({
+      email,
+      password: 'StrongPassword123',
+      fullName: 'Pending Customer',
+    });
+    expect(registration.status).toBe(201);
+    const originalCode = verificationCode;
+
+    const resend = await post('/api/v1/auth/resend-verification').send({ email });
+    expect(resend.status).toBe(200);
+    expect(resend.body.data.message).toMatch(/Nếu tài khoản cần xác thực tồn tại/);
+    expect(verificationCode).toMatch(/^\d{6}$/);
+    expect(verificationCode).not.toBe(originalCode);
+
+    const oldCodeResponse = await post('/api/v1/auth/verify-email').send({
+      verificationCode: originalCode,
+    });
+    expect(oldCodeResponse.status).toBe(400);
+
+    const newCodeResponse = await post('/api/v1/auth/verify-email').send({
+      verificationCode,
+    });
+    expect(newCodeResponse.status).toBe(200);
+  });
+
+  it('resets passwords with a one-time email token and revokes refresh sessions', async () => {
+    const email = createEmail();
+    await registerAndVerify(email);
+    const originalLogin = await login(email);
+    expect(originalLogin.status).toBe(200);
+
+    const resetRequest = await post('/api/v1/auth/forgot-password').send({ email });
+    expect(resetRequest.status).toBe(200);
+    expect(resetRequest.body.data.message).toMatch(/Nếu tài khoản tồn tại/);
+    expect(notificationRequestBody?.templateCode).toBe('password_reset');
+    expect(notificationRequestBody?.recipientEmail).toBe(email);
+
+    const resetUrl = new URL(notificationRequestBody?.payload.resetUrl ?? '');
+    expect(resetUrl.pathname).toBe('/reset-password');
+    const resetToken = resetUrl.searchParams.get('token');
+    expect(resetToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    const user = await testDb!('users').where({ email }).first();
+    const resetRecord = await testDb!('password_resets').where({ user_id: user.id }).first();
+    expect(resetRecord.token_hash).toBe(tokenHash(resetToken!));
+    expect(resetRecord.token_hash).not.toBe(resetToken);
+
+    const reset = await post('/api/v1/auth/reset-password').send({
+      token: resetToken,
+      password: 'ChangedPassword456',
+    });
+    expect(reset.status).toBe(200);
+
+    const activeSessions = await testDb!('refresh_sessions')
+      .where({ user_id: user.id, is_revoked: false });
+    expect(activeSessions).toHaveLength(0);
+    expect((await login(email)).status).toBe(401);
+    expect(
+      (await post('/api/v1/auth/login').send({
+        email,
+        password: 'ChangedPassword456',
+      })).status,
+    ).toBe(200);
+    expect(
+      (await post('/api/v1/auth/reset-password').send({
+        token: resetToken,
+        password: 'AnotherPassword789',
+      })).status,
+    ).toBe(400);
+  });
+
+  it('returns the same password-reset confirmation for unknown accounts without sending email', async () => {
+    const response = await post('/api/v1/auth/forgot-password').send({
+      email: createEmail(),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.message).toMatch(/Nếu tài khoản tồn tại/);
+    expect(notificationRequestBody).toBeUndefined();
   });
 
   it('rejects reuse of a rotated refresh token and revokes the token family in PostgreSQL', async () => {

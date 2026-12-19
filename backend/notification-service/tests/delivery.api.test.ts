@@ -219,4 +219,32 @@ describe('POST /internal/notifications/send — API Contract Tests', () => {
     expect(res.body.data.providerMessageId).toBe('test-message-id-001');
     expect(res.body.meta.requestId).toBeDefined();
   });
+
+  it('accepts password reset emails with a reset URL payload', async () => {
+    const token = signServiceJwt({
+      sub: 'core-service',
+      aud: 'notification-service',
+      scope: ['notifications:send'],
+      secret: env.SERVICE_JWT_SECRET,
+    });
+
+    const response = await request(app)
+      .post('/internal/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        templateCode: 'password_reset',
+        recipientEmail: 'huy.vo@example.com',
+        idempotencyKey: 'password-reset-request-001',
+        payload: {
+          name: 'Võ Minh Huy',
+          resetUrl: 'http://localhost:5173/reset-password?token=sample',
+        },
+      });
+
+    expect(response.status).toBe(202);
+    expect(response.body.data.templateCode).toBe('password_reset');
+    expect(inMemoryDeliveries.get('password-reset-request-001')?.payload).not.toHaveProperty(
+      'resetUrl',
+    );
+  });
 });

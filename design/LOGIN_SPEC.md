@@ -23,7 +23,7 @@
 - **Fields:**
   - `Email *` (`type="email"`, `autocomplete="email"`, required, RFC email format).
   - `Mật khẩu *` (`type="password"`, `autocomplete="current-password"`, required `minLength: 1`, accessible show/hide toggle `aria-pressed` + `Hiện mật khẩu` / `Ẩn mật khẩu`).
-- **Secondary Actions:** `Quên mật khẩu?` link (note: forgot-password endpoint is **UNVERIFIED** / not present in `openapi/cinema-api.yaml`), and `Chưa có tài khoản? Đăng ký` → Register V1 (`048d8c23d95e4f3b81932bbda84ce177`).
+- **Secondary Actions:** `Quên mật khẩu?` → Forgot Password (`/forgot-password`, `POST /auth/forgot-password`); after the generic confirmation, the user follows the emailed one-time link to `/reset-password`. Also show `Chưa có tài khoản? Đăng ký` → Register V1 (`048d8c23d95e4f3b81932bbda84ce177`).
 - **Submission & Error States:**
   - Disable submit & prevent duplicate requests while `POST /auth/login` is in-flight.
   - Handle `401` invalid credentials (generic message without leaking email existence), unverified email (guide user to Verify Email flow if enforced by backend), `429` rate limit, network/server failure, and expired attempt.
@@ -46,5 +46,5 @@
 
 - **Responsive:** `1440px` desktop (`448px` centered card); `~768px` tablet (`448px` centered card); `~390px` mobile (full-width single-column form with `px-4`, `44px+` touch targets, `0px` horizontal overflow).
 - **Accessibility:** Semantic `<h1>`, `<label for="...">`, `*` required indicators, inline errors not by color alone, visible `focus-visible` ring, accessible password toggle.
-- **Mockup Limitations:** Static Stitch HTML only; interactive login, rate-limiting, and `Quên mật khẩu?` backend flow are **UNVERIFIED** until frontend/backend integration.
+- **Mockup Limitations:** Static Stitch HTML only; interactive login and rate-limiting are not represented in the mockup. Forgot/reset password is implemented by the application API and frontend.
 

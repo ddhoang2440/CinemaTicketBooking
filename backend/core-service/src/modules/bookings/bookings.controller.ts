@@ -8,6 +8,7 @@ import {
   paymentResultSchema,
   uuidSchema,
 } from './bookings.schemas.js';
+import * as readService from './bookings.read.service.js';
 import * as service from './bookings.service.js';
 
 /**
@@ -35,6 +36,17 @@ export async function lookupBooking(req: Request, res: Response): Promise<void> 
   res.status(200).json({ data: booking, meta: { requestId: req.requestId } });
 }
 
+export async function listMyBookings(req: Request, res: Response): Promise<void> {
+  const bookings = await readService.listMyBookings(bookingAccess(req));
+  res.status(200).json({ data: bookings, meta: { requestId: req.requestId } });
+}
+
+export async function getMyBooking(req: Request, res: Response): Promise<void> {
+  const bookingId = parseInput(uuidSchema, req.params.bookingId);
+  const booking = await readService.getMyBooking(bookingId, bookingAccess(req));
+  res.status(200).json({ data: booking, meta: { requestId: req.requestId } });
+}
+
 export async function cancelBooking(req: Request, res: Response): Promise<void> {
   const bookingId = parseInput(uuidSchema, req.params.bookingId);
   const booking = await service.cancelBooking(bookingId, bookingAccess(req));
@@ -45,5 +57,11 @@ export async function receivePaymentResult(req: Request, res: Response): Promise
   const bookingId = parseInput(uuidSchema, req.params.bookingId);
   const result = parseInput(paymentResultSchema, req.body);
   const booking = await service.applyPaymentResult(bookingId, result);
+  res.status(200).json({ data: booking, meta: { requestId: req.requestId } });
+}
+
+export async function getInternalBooking(req: Request, res: Response): Promise<void> {
+  const bookingId = parseInput(uuidSchema, req.params.bookingId);
+  const booking = await service.getBookingForPayment(bookingId);
   res.status(200).json({ data: booking, meta: { requestId: req.requestId } });
 }

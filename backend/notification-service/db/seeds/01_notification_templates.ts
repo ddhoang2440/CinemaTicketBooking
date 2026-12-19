@@ -14,6 +14,14 @@ export const TEMPLATE_SEEDS = [
     is_active: true,
   },
   {
+    id: '80000000-0000-4000-8000-000000000006',
+    code: 'password_reset',
+    subject_template: '[Cinema] Đặt lại mật khẩu tài khoản',
+    body_template:
+      'Xin chào {{name}},\n\nBạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết sau để tạo mật khẩu mới:\n{{resetUrl}}\n\nLiên kết có hiệu lực trong 30 phút và chỉ sử dụng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.\n\nTrân trọng,\nCinema Ticket Booking Team',
+    is_active: true,
+  },
+  {
     id: '80000000-0000-4000-8000-000000000002',
     code: 'booking_confirmed',
     subject_template: '[Cinema] Xác nhận đặt vé thành công - Đơn hàng #{{bookingCode}}',

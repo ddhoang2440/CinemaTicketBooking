@@ -4,6 +4,9 @@ import request from 'supertest';
 const authServiceMock = vi.hoisted(() => ({
   registerUser: vi.fn(),
   verifyEmail: vi.fn(),
+  resendVerificationEmail: vi.fn(),
+  requestPasswordReset: vi.fn(),
+  resetPassword: vi.fn(),
   loginUser: vi.fn(),
   refreshSession: vi.fn(),
   revokeRefreshSession: vi.fn(),
@@ -15,6 +18,7 @@ import { createApp } from '../src/app.js';
 
 describe('ID-02: Auth Contract Tests', () => {
   const app = createApp();
+  app.set('trust proxy', 'loopback');
   const testUser = {
     email: 'test@example.com',
     password: 'Password123!',
@@ -79,6 +83,47 @@ describe('ID-02: Auth Contract Tests', () => {
 
     expect(response.status).toBe(422);
     expect(authServiceMock.verifyEmail).not.toHaveBeenCalled();
+  });
+
+  it('resends verification without disclosing whether the email needs verification', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/resend-verification')
+      .set('X-Forwarded-For', '192.0.2.61')
+      .send({ email: testUser.email });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.message).toMatch(/Nếu tài khoản cần xác thực tồn tại/);
+    expect(authServiceMock.resendVerificationEmail).toHaveBeenCalledWith(testUser.email);
+  });
+
+  it('requests a password reset without disclosing whether the email exists', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .set('X-Forwarded-For', '192.0.2.62')
+      .send({ email: testUser.email });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.message).toMatch(/Nếu tài khoản tồn tại/);
+    expect(authServiceMock.requestPasswordReset).toHaveBeenCalledWith(testUser.email);
+  });
+
+  it('resets the password using a token and rejects malformed payloads', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .set('X-Forwarded-For', '192.0.2.63')
+      .send({ token: 'a'.repeat(43), password: 'NewStrongPassword123' });
+
+    expect(response.status).toBe(200);
+    expect(authServiceMock.resetPassword).toHaveBeenCalledWith(
+      'a'.repeat(43),
+      'NewStrongPassword123',
+    );
+
+    const invalid = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .set('X-Forwarded-For', '192.0.2.64')
+      .send({ token: 'short', password: 'weak' });
+    expect(invalid.status).toBe(422);
   });
 
   it('sets the refresh token only in a secure, strict, HttpOnly cookie on login', async () => {

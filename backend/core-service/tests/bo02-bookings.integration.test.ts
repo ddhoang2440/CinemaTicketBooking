@@ -611,7 +611,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       const pay = await postPaymentResult(res.body.data.id, body);
 
       expect(pay.status).toBe(200);
-      expect(pay.body.data.status).toBe('confirmed');
+      expect(pay.body.data.bookingStatus).toBe('confirmed');
       const booking = await knex('core.bookings').where({ id: res.body.data.id }).first();
       expect(booking.payment_id).toBe(body.paymentId);
       expect(booking.confirmed_at).not.toBeNull();
@@ -637,17 +637,36 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
       expect(first.status).toBe(200);
       expect(second.status).toBe(200);
-      expect(second.body.data.status).toBe('confirmed');
+      expect(second.body.data.bookingStatus).toBe('confirmed');
       expect(await count('core.tickets', { booking_id: res.body.data.id })).toBe(2);
       expect(await count('core.seat_allocations', { booking_id: res.body.data.id })).toBe(2);
     });
 
-    it('rejects a different payment for an already confirmed booking', async () => {
+    it('answers refund_pending for a different payment on an already confirmed booking', async () => {
       const show = await newShow();
       const confirmed = await confirmedBooking(show, show.standard.slice(0, 1));
       const res = await postPaymentResult(confirmed.bookingId, paid(confirmed.totalVnd));
-      expect(res.status).toBe(409);
-      expect(res.body.error.code).toBe('BOOKING_ALREADY_PAID');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ bookingId: confirmed.bookingId, bookingStatus: 'refund_pending' });
+      const booking = await knex('core.bookings').where({ id: confirmed.bookingId }).first();
+      expect(booking.status).toBe('confirmed');
+      expect(booking.payment_id).toBe(confirmed.paymentId);
+      expect(await count('core.tickets', { booking_id: confirmed.bookingId })).toBe(1);
+    });
+
+    it('answers refund_pending for a success on a booking that is no longer pending', async () => {
+      const show = await newShow();
+      const { res } = await guestBooking(show, show.standard.slice(0, 1));
+      const id = res.body.data.id as string;
+      await postPaymentResult(id, { ...paid(res.body.data.totalVnd as number), status: 'failed' });
+
+      const late = await postPaymentResult(id, paid(res.body.data.totalVnd as number));
+
+      expect(late.status).toBe(200);
+      expect(late.body.data.bookingStatus).toBe('refund_pending');
+      expect((await knex('core.bookings').where({ id }).first()).status).toBe('payment_failed');
+      expect(await count('core.tickets', { booking_id: id })).toBe(0);
+      expect(await count('core.seat_allocations', { booking_id: id })).toBe(0);
     });
 
     it('rejects a mismatching amount and leaves the booking pending', async () => {
@@ -662,7 +681,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       expect(await count('core.tickets', { booking_id: booking.id })).toBe(0);
     });
 
-    it('expires the booking with 409 when the hold expired before payment', async () => {
+    it('expires the booking and answers refund_pending when the hold expired before payment', async () => {
       const show = await newShow();
       const { res, holdGroupId } = await guestBooking(show, show.standard.slice(0, 2));
       await knex('core.seat_hold_groups')
@@ -674,8 +693,8 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
 
       const pay = await postPaymentResult(res.body.data.id, paid(res.body.data.totalVnd as number));
 
-      expect(pay.status).toBe(409);
-      expect(pay.body.error.code).toBe('HOLD_EXPIRED');
+      expect(pay.status).toBe(200);
+      expect(pay.body.data.bookingStatus).toBe('refund_pending');
       const booking = await knex('core.bookings').where({ id: res.body.data.id }).first();
       expect(booking.status).toBe('expired');
       expect(await count('core.tickets', { booking_id: booking.id })).toBe(0);
@@ -691,7 +710,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       });
 
       expect(pay.status).toBe(200);
-      expect(pay.body.data.status).toBe('payment_failed');
+      expect(pay.body.data.bookingStatus).toBe('payment_failed');
       expect(await count('core.tickets', { booking_id: res.body.data.id })).toBe(0);
     });
 
@@ -704,7 +723,7 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       });
 
       expect(pay.status).toBe(200);
-      expect(pay.body.data.status).toBe('confirmed');
+      expect(pay.body.data.bookingStatus).toBe('confirmed');
       expect(
         await count('core.tickets', { booking_id: confirmed.bookingId, status: 'valid' }),
       ).toBe(1);
@@ -737,6 +756,42 @@ describe.skipIf(!adminUrl)('BO-02 bookings, tickets, cancellation and payment re
       expect((await postPaymentResult(randomUUID(), paid(1))).status).toBe(404);
       const bad = await postPaymentResult(randomUUID(), { status: 'succeeded' });
       expect(bad.status).toBe(400);
+    });
+  });
+
+  // ---- GET /internal/bookings/:id --------------------------------------------------------
+
+  describe('internal booking read', () => {
+    const getInternal = (id: string, token: string | null = serviceToken('booking:read')) => {
+      const req = request(app).get(`/internal/bookings/${id}`);
+      if (token) req.set('Authorization', `Bearer ${token}`);
+      return req;
+    };
+
+    it('returns owner, status, total and expiry to payment-service', async () => {
+      const show = await newShow();
+      const { res, userId } = await guestBooking(show, show.standard.slice(0, 2));
+      const out = await getInternal(res.body.data.id);
+
+      expect(out.status).toBe(200);
+      expect(out.body.data).toEqual({
+        id: res.body.data.id,
+        bookingCode: res.body.data.bookingCode,
+        userId,
+        status: 'pending_payment',
+        totalVnd: 200000,
+        expiresAt: res.body.data.expiresAt,
+      });
+    });
+
+    it('requires the booking:read scope and answers 404 for an unknown booking', async () => {
+      expect((await getInternal(randomUUID(), null)).status).toBe(401);
+      expect((await getInternal(randomUUID(), serviceToken('booking:payment-result'))).status).toBe(
+        403,
+      );
+      const missing = await getInternal(randomUUID());
+      expect(missing.status).toBe(404);
+      expect(missing.body.error.code).toBe('BOOKING_NOT_FOUND');
     });
   });
 

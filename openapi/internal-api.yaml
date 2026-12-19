@@ -129,13 +129,59 @@ paths:
                   minLength: 8
       responses:
         '200':
-          description: Refund processed idempotently
+          description: Refund processed idempotently (same idempotencyKey returns the same refund); data is {refundId, status}
+        '400':
+          description: VALIDATION_ERROR
+        '401':
+          description: Invalid service JWT
+        '403':
+          description: Insufficient scope (payment:refund)
+        '404':
+          description: PAYMENT_NOT_FOUND
+        '409':
+          description: Booking mismatch, payment not succeeded, or amount differs from the payment (full refund only)
+
+  /internal/payments/by-booking/{bookingId}:
+    get:
+      operationId: getInternalPaymentByBooking
+      summary: Latest payment of a booking (scope payment:read)
+      security:
+        - serviceJwt: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: *uuidSchema
+      responses:
+        '200':
+          description: data is {id, bookingId, provider, status, amountVnd, processedAt}
         '401':
           description: Invalid service JWT
         '403':
           description: Insufficient scope
-        '409':
-          description: Conflict
+        '404':
+          description: PAYMENT_NOT_FOUND
+
+  /internal/bookings/{bookingId}:
+    get:
+      operationId: getInternalBooking
+      summary: Payment Service reads a booking to authorize and price a payment (scope booking:read)
+      security:
+        - serviceJwt: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: *uuidSchema
+      responses:
+        '200':
+          description: data is {id, bookingCode, userId, status, totalVnd, expiresAt}
+        '401':
+          description: Invalid service JWT
+        '403':
+          description: Insufficient scope
+        '404':
+          description: BOOKING_NOT_FOUND
 
   /internal/bookings/{bookingId}/payment-result:
     post:
@@ -176,7 +222,11 @@ paths:
                   minLength: 8
       responses:
         '200':
-          description: Payment outcome processed idempotently by Core Service
+          description: >
+            Payment outcome processed idempotently by Core Service. data is {bookingId, bookingStatus}
+            with bookingStatus confirmed, refund_pending (a success that cannot be confirmed: hold
+            expired, booking not pending, or already paid by another payment; no tickets or seat
+            allocations are created and payment-service records a compensation refund) or payment_failed.
         '401':
           description: Invalid service JWT
         '403':
@@ -184,7 +234,7 @@ paths:
         '404':
           description: Booking not found
         '409':
-          description: AMOUNT_MISMATCH, or HOLD_EXPIRED (booking set to expired) requiring refund compensation
+          description: AMOUNT_MISMATCH
 
   /internal/notifications/send:
     post:

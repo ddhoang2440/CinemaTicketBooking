@@ -231,42 +231,67 @@ export async function cancelBooking(
   });
 }
 
+export type PaymentBookingStatus = 'confirmed' | 'refund_pending' | 'payment_failed';
+
+export interface BookingIdentity {
+  id: string;
+  bookingCode: string;
+  userId: string | null;
+  status: string;
+  totalVnd: number;
+  expiresAt: string;
+}
+
+/** Internal read for payment-service: who owns the booking, what it costs, can it still be paid. */
+export async function getBookingForPayment(bookingId: string): Promise<BookingIdentity> {
+  const booking = await getDb()('core.bookings').where({ id: bookingId }).first<repo.BookingRow>();
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+  return {
+    id: booking.id,
+    bookingCode: booking.booking_code,
+    userId: booking.user_id,
+    status: booking.status,
+    totalVnd: Number(booking.total_vnd),
+    expiresAt: booking.expires_at.toISOString(),
+  };
+}
+
+/**
+ * Applies a verified payment result. A success that cannot be confirmed (hold expired, booking no
+ * longer pending, already paid by another payment) never allocates seats; it answers
+ * `refund_pending` so payment-service compensates with a refund (no double sale).
+ */
 export async function applyPaymentResult(
   bookingId: string,
   result: PaymentResultInput,
-): Promise<BookingView> {
-  const outcome = await getDb().transaction(async (trx) => {
+): Promise<{ bookingId: string; bookingStatus: PaymentBookingStatus }> {
+  const bookingStatus = await getDb().transaction(async (trx): Promise<PaymentBookingStatus> => {
     const booking = await repo.lockBooking(trx, bookingId);
     if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
 
     // A failed attempt only matters while the booking still waits for payment.
     if (result.status === 'failed') {
-      if (booking.status !== 'pending_payment') return { booking, expired: false };
-      return {
-        booking: await repo.setBookingStatus(trx, bookingId, 'payment_failed'),
-        expired: false,
-      };
+      if (booking.status === 'pending_payment') {
+        await repo.setBookingStatus(trx, bookingId, 'payment_failed');
+      }
+      return booking.status === 'confirmed' ? 'confirmed' : 'payment_failed';
     }
 
     if (booking.status === 'confirmed') {
-      if (booking.payment_id === result.paymentId) return { booking, expired: false };
-      throw new AppError(409, 'BOOKING_ALREADY_PAID', 'Booking is already paid by another payment');
+      return booking.payment_id === result.paymentId ? 'confirmed' : 'refund_pending';
     }
-
-    if (booking.status !== 'pending_payment') {
-      throw new AppError(409, 'INVALID_BOOKING_STATE', `Booking is ${booking.status}`);
-    }
+    if (booking.status !== 'pending_payment') return 'refund_pending';
     if (result.amountVnd !== Number(booking.total_vnd)) {
       throw new AppError(409, 'AMOUNT_MISMATCH', 'Paid amount does not match the booking total');
     }
 
     const hold = await repo.lockHoldGroup(trx, booking.hold_group_id);
     if (!hold?.is_live) {
-      // The refund for this late payment is compensated by BO-03.
-      return { booking: await repo.setBookingStatus(trx, bookingId, 'expired'), expired: true };
+      await repo.setBookingStatus(trx, bookingId, 'expired');
+      return 'refund_pending';
     }
 
-    const confirmed = await repo.setBookingStatus(trx, bookingId, 'confirmed', {
+    await repo.setBookingStatus(trx, bookingId, 'confirmed', {
       payment_id: result.paymentId,
       confirmed_at: trx.fn.now(),
     });
@@ -285,11 +310,8 @@ export async function applyPaymentResult(
         };
       }),
     );
-    return { booking: confirmed, expired: false };
+    return 'confirmed';
   });
 
-  if (outcome.expired) {
-    throw new AppError(409, 'HOLD_EXPIRED', 'Seat hold expired before payment was confirmed');
-  }
-  return toView(outcome.booking);
+  return { bookingId, bookingStatus };
 }

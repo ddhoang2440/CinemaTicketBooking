@@ -1,13 +1,25 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { HomePage } from '@/App';
-import { FeaturePendingPage } from '@/components/feedback/FeaturePendingPage';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { NotFoundPage } from '@/components/feedback/NotFoundPage';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { BookingLayout } from '@/components/layout/BookingLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  ProfilePage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '@/features/auth';
+import { BookingResultPage, CheckoutPage, RequireAuth } from '@/features/bookings';
+import { PaymentPage } from '@/features/payments';
+import { SeatSelectionPage } from '@/features/seats';
+import { AdminShowtimesPage, ShowtimesDiscoveryPage } from '@/features/showtimes';
+import { MyTicketsPage, TicketDetailPage } from '@/features/tickets';
 
 const CheckinPage = lazy(() =>
   import('@/features/checkins/CheckinPage').then((m) => ({ default: m.CheckinPage })),
@@ -23,34 +35,116 @@ const StaffManagementPage = lazy(() =>
   })),
 );
 
+// SCRUM-35: Route-level code splitting with React.lazy() to keep initial bundle <= 250KB gzip
+const MovieListingPage = lazy(() =>
+  import('@/features/movies/pages/MovieListingPage').then((m) => ({ default: m.MovieListingPage })),
+);
+const MovieDetailPage = lazy(() =>
+  import('@/features/movies/pages/MovieDetailPage').then((m) => ({ default: m.MovieDetailPage })),
+);
+const AdminMoviesPage = lazy(() =>
+  import('@/features/movies/pages/AdminMoviesPage').then((m) => ({ default: m.AdminMoviesPage })),
+);
+const CinemasPage = lazy(() =>
+  import('@/features/cinemas/pages/CinemasPage').then((m) => ({ default: m.CinemasPage })),
+);
+const AdminCinemasPage = lazy(() =>
+  import('@/features/cinemas/pages/AdminCinemasPage').then((m) => ({ default: m.AdminCinemasPage })),
+);
+
+function withRouteSuspense(element: ReactNode) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto min-h-[60vh] max-w-[1280px] px-4 py-12 sm:px-6">
+          <LoadingState message="Đang tải trang..." />
+        </div>
+      }
+    >
+      {element}
+    </Suspense>
+  );
+}
+
 export const routes: RouteObject[] = [
   {
     path: '/',
     element: <MainLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'movies', element: <FeaturePendingPage title="Danh sách Phim" owner="TV2" /> },
-      { path: 'cinemas', element: <FeaturePendingPage title="Hệ thống Rạp chiếu" owner="TV2" /> },
-      { path: 'showtimes', element: <FeaturePendingPage title="Lịch chiếu phim" owner="TV3" /> },
-      { path: 'my-tickets', element: <FeaturePendingPage title="Vé của tôi" owner="TV4" /> },
-      { path: 'profile', element: <FeaturePendingPage title="Hồ sơ tài khoản" owner="TV1" /> },
+      { path: 'movies', element: withRouteSuspense(<MovieListingPage />) },
+      { path: 'movies/:movieId', element: withRouteSuspense(<MovieDetailPage />) },
+      { path: 'cinemas', element: withRouteSuspense(<CinemasPage />) },
+      { path: 'showtimes', element: <ShowtimesDiscoveryPage /> },
+      {
+        path: 'my-tickets',
+        element: (
+          <RequireAuth>
+            <MyTicketsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'my-tickets/:bookingId',
+        element: (
+          <RequireAuth>
+            <TicketDetailPage />
+          </RequireAuth>
+        ),
+      },
+      { path: 'profile', element: <ProfilePage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
   {
     element: <AuthLayout />,
     children: [
-      { path: 'login', element: <FeaturePendingPage title="Đăng nhập thành viên" owner="TV1" /> },
-      { path: 'register', element: <FeaturePendingPage title="Đăng ký thành viên" owner="TV1" /> },
-      { path: 'verify-email', element: <FeaturePendingPage title="Xác thực email OTP" owner="TV1" /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
     ],
   },
   {
     element: <BookingLayout />,
     children: [
-      { path: 'booking/seats', element: <FeaturePendingPage title="Chọn ghế ngồi" owner="TV3" /> },
-      { path: 'booking/checkout', element: <FeaturePendingPage title="Thanh toán đặt vé" owner="TV4" /> },
-      { path: 'booking/result', element: <FeaturePendingPage title="Kết quả đặt vé" owner="TV4" /> },
+      { path: 'booking/seats', element: <SeatSelectionPage /> },
+      { path: 'booking/seats/:showtimeId', element: <SeatSelectionPage /> },
+    ],
+  },
+  {
+    element: <BookingLayout currentStep="checkout" />,
+    children: [
+      {
+        path: 'booking/checkout',
+        element: (
+          <RequireAuth>
+            <CheckoutPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'booking/payment/:paymentId',
+        element: (
+          <RequireAuth>
+            <PaymentPage />
+          </RequireAuth>
+        ),
+      },
+    ],
+  },
+  {
+    element: <BookingLayout currentStep="result" />,
+    children: [
+      {
+        path: 'booking/result',
+        element: (
+          <RequireAuth>
+            <BookingResultPage />
+          </RequireAuth>
+        ),
+      },
     ],
   },
   {
@@ -66,9 +160,9 @@ export const routes: RouteObject[] = [
           </Suspense>
         ),
       },
-      { path: 'showtimes', element: <FeaturePendingPage title="Quản lý Lịch chiếu & Giá vé" owner="TV3" /> },
-      { path: 'movies', element: <FeaturePendingPage title="Quản lý Phim" owner="TV2" /> },
-      { path: 'cinemas', element: <FeaturePendingPage title="Quản lý Rạp & Phòng chiếu" owner="TV2" /> },
+      { path: 'showtimes', element: <AdminShowtimesPage /> },
+      { path: 'movies', element: withRouteSuspense(<AdminMoviesPage />) },
+      { path: 'cinemas', element: withRouteSuspense(<AdminCinemasPage />) },
       {
         path: 'reports',
         element: (
