@@ -44,7 +44,6 @@ jobs:
       JWT_AUDIENCE: cinema-web
       JWT_SECRET: ci_test_jwt_secret_at_least_32_bytes_long_123456
       SERVICE_JWT_ISSUER: cinema-internal
-      SERVICE_JWT_AUDIENCE: cinema-services
       SERVICE_JWT_SECRET: ci_test_service_jwt_secret_at_least_32_bytes_long
       PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_bytes_long
       QR_TOKEN_SECRET: ci_test_qr_token_secret_at_least_32_bytes_long
