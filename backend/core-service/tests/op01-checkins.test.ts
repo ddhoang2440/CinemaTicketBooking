@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Knex } from 'knex';
 import { createApp } from '../src/app.js';
 import { signAccessToken } from '../src/common/middleware/authorize.js';
@@ -223,6 +223,17 @@ describe('OP-01 — CheckinsService Unit & Boundary Tests (CT-11, CT-12)', () =>
 
 describe('OP-01 — Checkins & Reports API RBAC & Validation Tests', () => {
   const app = createApp();
+  const prevDbUrl = process.env.DATABASE_URL;
+
+  beforeAll(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  afterAll(() => {
+    if (prevDbUrl !== undefined) {
+      process.env.DATABASE_URL = prevDbUrl;
+    }
+  });
 
   it('returns 401 UNAUTHORIZED when calling /api/v1/checkins without bearer token', async () => {
     const res = await request(app)

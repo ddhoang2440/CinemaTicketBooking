@@ -380,7 +380,7 @@ describe('Canonical Auth Cross-Module Integration (Real Login -> TV1/TV2/TV3 End
         idempotencyKey: `pay-${randomUUID()}`,
       });
     expect(payRes.status).toBe(200);
-    expect(payRes.body.data.status).toBe('confirmed');
+    expect(payRes.body.data.bookingStatus).toBe('confirmed');
 
     // Lookup booking & retrieve QR ticket with real login Bearer token
     const lookupRes = await request(app)

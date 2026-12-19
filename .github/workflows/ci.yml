@@ -39,7 +39,6 @@ jobs:
     env:
       NODE_ENV: test
       TZ: UTC
-      DATABASE_URL: postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema
       REDIS_URL: redis://localhost:6379
       JWT_ISSUER: cinema-api
       JWT_AUDIENCE: cinema-web
@@ -69,12 +68,16 @@ jobs:
           PGPASSWORD=cinema_dev_password_placeholder psql -h localhost -U cinema_user -d cinema -f infrastructure/docker/postgres/init/01-init-schemas.sql
 
       - name: Run Knex migrations (all 3 services)
+        env:
+          DATABASE_URL: postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema
         run: |
           DB_SCHEMA=core npm --workspace=@cinema/core-service run db:migrate:latest
           DB_SCHEMA=payment npm --workspace=@cinema/payment-service run db:migrate:latest
           DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:migrate:latest
 
       - name: Run Knex seeds (core & notification)
+        env:
+          DATABASE_URL: postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema
         run: |
           DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:run
           DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:seed:run
@@ -92,6 +95,8 @@ jobs:
         run: npm run test
 
       - name: Run Vietnamese demo seeds (OP-04 / SCRUM-49)
+        env:
+          DATABASE_URL: postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema
         run: |
           DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:demo
 
