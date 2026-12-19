@@ -1,7 +1,21 @@
+import { randomBytes, scrypt } from 'node:crypto';
 import type { Knex } from 'knex';
-import { hashPassword } from '../../src/common/utils/hash.util.js';
 import { ROLE_IDS } from './00_roles.js';
 import { CINEMA_IDS } from './01_catalog.js';
+
+async function hashDemoPassword(password: string): Promise<string> {
+  const cost = 16_384;
+  const blockSize = 8;
+  const parallelization = 1;
+  const salt = randomBytes(16);
+  const key = await new Promise<Buffer>((resolve, reject) => {
+    scrypt(password, salt, 64, { N: cost, r: blockSize, p: parallelization, maxmem: 64 * 1024 * 1024 }, (err, derived) => {
+      if (err) reject(err);
+      else resolve(derived);
+    });
+  });
+  return ['scrypt', cost, blockSize, parallelization, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
 
 /**
  * OP-04 (SCRUM-49) — Idempotent Demo Users & Role Assignments Seed
@@ -24,7 +38,7 @@ export const DEMO_USER_IDS = {
 export const DEMO_USER_PASSWORD = 'CinemaDemo@2026';
 
 export async function seed(knex: Knex): Promise<void> {
-  const passwordHash = await hashPassword(DEMO_USER_PASSWORD);
+  const passwordHash = await hashDemoPassword(DEMO_USER_PASSWORD);
   const verifiedAt = new Date('2026-12-01T00:00:00.000Z');
 
   const users = [
