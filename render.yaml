@@ -1,0 +1,72 @@
+services:
+  - type: web
+    name: cinema-core-service
+    runtime: docker
+    dockerfilePath: ./backend/core-service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4001
+      - key: SERVICE_NAME
+        value: core-service
+      - key: DB_SCHEMA
+        value: core
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SERVICE_JWT_SECRET
+        sync: false
+      - key: QR_TOKEN_SECRET
+        sync: false
+
+  - type: web
+    name: cinema-payment-service
+    runtime: docker
+    dockerfilePath: ./backend/payment-service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4002
+      - key: SERVICE_NAME
+        value: payment-service
+      - key: DB_SCHEMA
+        value: payment
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SERVICE_JWT_SECRET
+        sync: false
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
+
+  - type: web
+    name: cinema-notification-service
+    runtime: docker
+    dockerfilePath: ./backend/notification-service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4003
+      - key: SERVICE_NAME
+        value: notification-service
+      - key: DB_SCHEMA
+        value: notification
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SERVICE_JWT_SECRET
+        sync: false

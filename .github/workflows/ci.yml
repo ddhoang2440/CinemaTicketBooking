@@ -1,0 +1,95 @@
+name: CI — Build, Lint, Migrate, Seed & Test
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  ci:
+    name: Quality, Migrations, Build & Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cinema_user
+          POSTGRES_PASSWORD: cinema_dev_password_placeholder
+          POSTGRES_DB: cinema
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U cinema_user -d cinema"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      TZ: UTC
+      DATABASE_URL: postgresql://cinema_user:cinema_dev_password_placeholder@localhost:5432/cinema
+      REDIS_URL: redis://localhost:6379
+      JWT_ISSUER: cinema-api
+      JWT_AUDIENCE: cinema-web
+      JWT_SECRET: ci_test_jwt_secret_at_least_32_bytes_long_123456
+      SERVICE_JWT_ISSUER: cinema-internal
+      SERVICE_JWT_AUDIENCE: cinema-services
+      SERVICE_JWT_SECRET: ci_test_service_jwt_secret_at_least_32_bytes_long
+      PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_bytes_long
+      QR_TOKEN_SECRET: ci_test_qr_token_secret_at_least_32_bytes_long
+      WEB_ORIGIN: http://localhost:5173
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Initialize PostgreSQL schemas (core, payment, notification)
+        run: |
+          PGPASSWORD=cinema_dev_password_placeholder psql -h localhost -U cinema_user -d cinema -f infrastructure/docker/postgres/init/01-init-schemas.sql
+
+      - name: Run Knex migrations (all 3 services)
+        run: |
+          DB_SCHEMA=core npm --workspace=@cinema/core-service run db:migrate:latest
+          DB_SCHEMA=payment npm --workspace=@cinema/payment-service run db:migrate:latest
+          DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:migrate:latest
+
+      - name: Run Knex seeds (core & notification)
+        run: |
+          DB_SCHEMA=core npm --workspace=@cinema/core-service run db:seed:run
+          DB_SCHEMA=notification npm --workspace=@cinema/notification-service run db:seed:run
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Lint all workspaces
+        run: npm run lint
+
+      - name: Build all workspaces
+        run: npm run build
+
+      - name: Run tests across all workspaces
+        run: npm run test
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
