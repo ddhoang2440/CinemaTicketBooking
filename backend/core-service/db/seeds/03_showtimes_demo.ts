@@ -1,5 +1,25 @@
 import type { Knex } from 'knex';
-import { AUDITORIUM_IDS, CINEMA_IDS, MOVIE_IDS } from './01_catalog.js';
+
+const MOVIE_IDS = {
+  mai: '10000000-0000-4000-8000-000000000001',
+  lat_mat_7: '10000000-0000-4000-8000-000000000002',
+  dune_2: '10000000-0000-4000-8000-000000000003',
+  inside_out_2: '10000000-0000-4000-8000-000000000004',
+  deadpool_3: '10000000-0000-4000-8000-000000000005',
+} as const;
+
+const CINEMA_IDS = {
+  hcm_q1: '20000000-0000-4000-8000-000000000001',
+  hcm_q7: '20000000-0000-4000-8000-000000000002',
+  hn_ba_dinh: '20000000-0000-4000-8000-000000000003',
+} as const;
+
+const AUDITORIUM_IDS = {
+  hcm_q1_room1: '30000000-0000-4000-8000-000000000001',
+  hcm_q1_room2: '30000000-0000-4000-8000-000000000002',
+  hcm_q7_room1: '30000000-0000-4000-8000-000000000003',
+  hn_bd_room1: '30000000-0000-4000-8000-000000000004',
+} as const;
 
 /**
  * OP-04 (SCRUM-49) — Idempotent Vietnamese Showtimes & Ticket Prices Seed

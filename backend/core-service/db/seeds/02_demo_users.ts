@@ -1,7 +1,14 @@
 import { randomBytes, scrypt } from 'node:crypto';
 import type { Knex } from 'knex';
-import { ROLE_IDS } from './00_roles.js';
-import { CINEMA_IDS } from './01_catalog.js';
+
+const ROLE_IDS = {
+  customer: '00000000-0000-4000-8000-000000000001',
+  staff: '00000000-0000-4000-8000-000000000002',
+  manager: '00000000-0000-4000-8000-000000000003',
+  admin: '00000000-0000-4000-8000-000000000004',
+} as const;
+
+const HCM_Q1_CINEMA_ID = '20000000-0000-4000-8000-000000000001';
 
 async function hashDemoPassword(password: string): Promise<string> {
   const cost = 16_384;
@@ -116,13 +123,13 @@ export async function seed(knex: Knex): Promise<void> {
       id: '71000000-0000-4000-8000-000000000002',
       user_id: DEMO_USER_IDS.manager_q1,
       role_id: ROLE_IDS.manager,
-      cinema_id: CINEMA_IDS.hcm_q1,
+      cinema_id: HCM_Q1_CINEMA_ID,
     },
     {
       id: '71000000-0000-4000-8000-000000000003',
       user_id: DEMO_USER_IDS.staff_q1,
       role_id: ROLE_IDS.staff,
-      cinema_id: CINEMA_IDS.hcm_q1,
+      cinema_id: HCM_Q1_CINEMA_ID,
     },
     {
       id: '71000000-0000-4000-8000-000000000004',
