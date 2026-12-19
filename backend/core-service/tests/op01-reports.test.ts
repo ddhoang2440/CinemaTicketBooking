@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Knex } from 'knex';
 import { createApp } from '../src/app.js';
 import { signAccessToken } from '../src/common/middleware/authorize.js';
@@ -80,6 +80,17 @@ describe('OP-01 — ReportsService Unit & Scope Tests', () => {
 
 describe('OP-01 — Reports API RBAC & Validation Tests', () => {
   const app = createApp();
+  const prevDbUrl = process.env.DATABASE_URL;
+
+  beforeAll(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  afterAll(() => {
+    if (prevDbUrl !== undefined) {
+      process.env.DATABASE_URL = prevDbUrl;
+    }
+  });
 
   it('returns 403 FORBIDDEN when staff (non-manager) requests revenue report', async () => {
     const staffToken = signAccessToken({

@@ -33,14 +33,25 @@ services:
       timeout: 3s
       retries: 10
 
+  db-migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/migrate/Dockerfile
+    container_name: cinema-db-migrate
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cinema_user}:${POSTGRES_PASSWORD:-cinema_dev_password_placeholder}@postgres:5432/${POSTGRES_DB:-cinema}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_at_least_32_byte_random_secret_placeholder}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   core-api:
     build:
       context: .
       dockerfile: backend/core-service/Dockerfile
     container_name: cinema-core-api
     restart: unless-stopped
-    env_file:
-      - ./backend/core-service/.env
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 4001
@@ -71,6 +82,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:4001/health || exit 1"]
       interval: 10s
@@ -101,6 +114,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:4002/health || exit 1"]
       interval: 10s
@@ -145,6 +160,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
       mailpit:
         condition: service_started
     healthcheck:

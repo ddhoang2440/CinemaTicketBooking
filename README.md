@@ -40,13 +40,37 @@ npm run dev:payment        # http://localhost:4002/health (schema: payment)
 npm run dev:notification   # http://localhost:4003/health (schema: notification)
 npm run dev:frontend       # http://localhost:5173
 
-# 4. Chạy toàn bộ stack bằng Docker Compose (PostgreSQL 17 + Redis 7 + 3 Backend Services + Frontend)
+# 4. Chạy toàn bộ stack bằng Docker Compose (PostgreSQL 17 + Redis 7 + Mailpit + Auto Migrate/Seed + 3 Backend Services + Frontend)
 cp .env.example .env
 docker compose up -d --build
 node infrastructure/scripts/check-health.mjs
 ```
 
-**Lưu ý:** Hiện tại dự án ở giai đoạn **khởi tạo khung monorepo (project scaffolding)** với `frontend/` (React 19 + Vite) và 3 dịch vụ Express 5 độc lập trong `backend/` (`core-service`, `payment-service`, `notification-service`). Chưa triển khai logic nghiệp vụ, bảng dữ liệu nghiệp vụ hay dữ liệu mẫu.
+### Tài khoản demo (sau khi chạy seed `02_demo_users.ts` — mật khẩu chung: `CinemaDemo@2026`)
+
+| Vai trò | Email | Mật khẩu | Phạm vi |
+|---|---|---|---|
+| **Admin** | `admin@cinema.vn` | `CinemaDemo@2026` | Toàn hệ thống |
+| **Manager** | `manager.q1@cinema.vn` | `CinemaDemo@2026` | Cụm rạp CINEMAHUB Quận 1 |
+| **Staff** | `staff.q1@cinema.vn` | `CinemaDemo@2026` | Soát vé QR cụm rạp CINEMAHUB Quận 1 |
+| **Customer** | `customer@cinema.vn` | `CinemaDemo@2026` | Khách hàng đặt vé |
+
+### Phân công 5 thành viên (160 giờ — 32 giờ/người)
+
+| Thành viên | Họ tên | Phụ trách chính |
+|---|---|---|
+| **TV1** | Nguyễn Gia Khánh | Tài khoản, JWT, RBAC, Rate limit, Auth & Profile UI |
+| **TV2** | Nguyễn Bá Quốc Học | Phim, rạp, phòng chiếu, ghế đôi, Movie/Cinema/Admin UI |
+| **TV3** | Đào Duy Hoàng | Lịch chiếu (buffer 15p), giá vé VNĐ, giữ ghế 300s, Seat UI |
+| **TV4** | Nguyễn Huy Hoàng | Đặt vé, bắp nước, Payment giả lập HMAC, hoàn tiền, QR, Checkout UI |
+| **TV5** | Võ Minh Huy | Soát vé QR, báo cáo doanh thu/lấp đầy, Notification Service, Docker/CI/E2E |
+
+### Kiểm thử E2E & Hiệu năng
+
+```bash
+npm run test:e2e      # Chạy Playwright E2E
+npm run perf:bundle   # Kiểm tra bundle frontend <= 250 KB gzip
+```
 
 ## 5. Danh mục tài liệu
 

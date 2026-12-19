@@ -15,6 +15,7 @@
     "db:migrate:latest": "knex --knexfile knexfile.ts migrate:latest",
     "db:migrate:rollback": "knex --knexfile knexfile.ts migrate:rollback",
     "db:seed:run": "knex --knexfile knexfile.ts seed:run",
+    "db:seed:demo": "tsx db/seeds-demo/run-demo-seeds.ts",
     "db:seed:realistic": "tsx scripts/seed-frequency.ts",
     "db:seed:realistic:clean": "tsx scripts/seed-frequency.ts --clean"
   },
