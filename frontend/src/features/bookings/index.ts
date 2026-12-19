@@ -1,6 +1,8 @@
 /**
- * Feature Module Placeholder: Booking Checkout, Concessions & Cancellation (Owner: TV4)
- * Do not implement business logic during project scaffolding.
+ * Booking checkout and result pages (Owner: TV4).
  */
 export const BOOKINGS_FEATURE_OWNER = 'TV4' as const;
 
+export { BookingResultPage } from './BookingResultPage';
+export { CheckoutPage } from './CheckoutPage';
+export { RequireAuth } from './RequireAuth';

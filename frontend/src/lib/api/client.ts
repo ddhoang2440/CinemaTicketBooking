@@ -1,8 +1,16 @@
-import type { ApiErrorResponse, ApiSuccessResponse } from '@cinema/shared-types';
+import type {
+  ApiErrorResponse,
+  ApiPaginatedResponse,
+  ApiSuccessResponse,
+} from '@cinema/shared-types';
 import { tokenStorage } from '@/lib/auth/tokenStorage';
 
 export const API_BASE_URL: string =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4001/api/v1';
+
+/** payment-service base URL (checkout, mock payment); apiFetch accepts absolute URLs. */
+export const PAYMENT_API_BASE_URL: string =
+  import.meta.env.VITE_PAYMENT_API_URL ?? 'http://localhost:4002/api/v1';
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -59,6 +67,19 @@ export async function apiFetch<T>(
     );
   }
 
+  if (response.status === 204) {
+    return {
+      data: undefined as T,
+      meta: { requestId: response.headers.get('x-request-id') ?? '' },
+    };
+  }
+
   return (await response.json()) as ApiSuccessResponse<T>;
 }
-
+export async function apiFetchPaginated<T>(
+  endpoint: string,
+  init: RequestInit = {},
+): Promise<ApiPaginatedResponse<T>> {
+  const result = await apiFetch<T[]>(endpoint, init);
+  return result as unknown as ApiPaginatedResponse<T>;
+}

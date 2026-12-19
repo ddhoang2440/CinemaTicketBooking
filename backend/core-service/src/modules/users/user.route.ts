@@ -2,10 +2,18 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../common/errors/AppError.js';
 import { authenticate } from '../../common/middleware/auth.middleware.js';
+import { validate } from '../../common/middleware/validate.middleware.js';
 import { authorize } from '../../common/middleware/authorize.js';
 import { getDb } from '../../config/database.js';
 
 const router = Router();
+const updateProfileSchema = z.object({
+  body: z
+    .object({
+      fullName: z.string().trim().min(1).max(100),
+    })
+    .strict(),
+});
 
 const staffQuerySchema = z.object({
   cinemaId: z.string().uuid().optional(),
@@ -15,13 +23,72 @@ const staffStatusBodySchema = z.object({
   status: z.enum(['active', 'disabled', 'locked']),
 });
 
-router.get('/me', authenticate, (req, res, next) => {
+router.get('/me', authenticate, async (req, res, next) => {
   if (!req.user) {
     next(new AppError(401, 'UNAUTHORIZED', 'A valid access token is required'));
     return;
   }
 
-  res.json({ data: { user: req.user }, meta: { requestId: req.requestId } });
+  try {
+    const user = await getDb()('users')
+      .select('id', 'email', 'full_name', 'is_verified')
+      .where({ id: req.user.id })
+      .first();
+    if (!user) {
+      next(new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản'));
+      return;
+    }
+
+    res.json({
+      data: {
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.full_name,
+          isVerified: user.is_verified,
+          role: req.user.role,
+          cinemaId: req.user.cinemaId ?? null,
+        },
+      },
+      meta: { requestId: req.requestId },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/me', authenticate, validate(updateProfileSchema), async (req, res, next) => {
+  if (!req.user) {
+    next(new AppError(401, 'UNAUTHORIZED', 'A valid access token is required'));
+    return;
+  }
+
+  try {
+    const [user] = await getDb()('users')
+      .where({ id: req.user.id })
+      .update(
+        { full_name: req.body.fullName.trim(), updated_at: new Date() },
+        ['id', 'email', 'full_name', 'is_verified'],
+      );
+    if (!user) {
+      next(new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản'));
+      return;
+    }
+
+    res.json({
+      data: {
+        id: user.id,
+        email: user.email,
+        fullName: user.full_name,
+        isVerified: user.is_verified,
+        role: req.user.role,
+        cinemaId: req.user.cinemaId ?? null,
+      },
+      meta: { requestId: req.requestId },
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 /**
@@ -50,14 +117,14 @@ router.get('/staff', authorize('manager', 'admin'), async (req, res, next) => {
       .join('core.user_roles as ur', 'ur.user_id', 'u.id')
       .join('core.roles as r', 'r.id', 'ur.role_id')
       .leftJoin('core.cinemas as c', 'c.id', 'ur.cinema_id')
-      .whereIn('r.name', ['staff', 'manager'])
+      .whereIn('r.code', ['staff', 'manager'])
       .select(
         'u.id',
         'u.email',
         'u.full_name as fullName',
         'u.phone',
         'u.status',
-        'r.name as role',
+        'r.code as role',
         'ur.cinema_id as cinemaId',
         'c.name as cinemaName',
         'u.created_at as createdAt',
@@ -98,8 +165,8 @@ router.patch('/staff/:userId/status', authorize('manager', 'admin'), async (req,
       .join('core.user_roles as ur', 'ur.user_id', 'u.id')
       .join('core.roles as r', 'r.id', 'ur.role_id')
       .where('u.id', userId.data)
-      .whereIn('r.name', ['staff', 'manager'])
-      .select('u.id', 'ur.cinema_id', 'r.name as role')
+      .whereIn('r.code', ['staff', 'manager'])
+      .select('u.id', 'ur.cinema_id', 'r.code as role')
       .first();
 
     if (!target) {

@@ -5,6 +5,7 @@ import type {
   AgeRating,
   CreateMovieInput,
   ListMoviesQuery,
+  MovieFormat,
   MovieSortField,
   MovieStatus,
   UpdateMovieInput,
@@ -17,6 +18,13 @@ export interface MovieRecord {
   duration_min: number;
   age_rating: AgeRating;
   poster_url: string | null;
+  backdrop_url?: string | null;
+  genre?: string | null;
+  director?: string | null;
+  cast_list?: string | null;
+  trailer_url?: string | null;
+  formats?: MovieFormat[];
+  is_hot?: boolean;
   release_date: string | Date | null;
   status: MovieStatus;
   created_at: Date | string;
@@ -30,6 +38,13 @@ export interface MovieDto {
   durationMin: number;
   ageRating: AgeRating;
   posterUrl: string | null;
+  backdropUrl?: string | null;
+  genre?: string | null;
+  director?: string | null;
+  cast?: string | null;
+  trailerUrl?: string | null;
+  formats?: MovieFormat[];
+  isHot?: boolean;
   releaseDate: string | null;
   status: MovieStatus;
 }
@@ -80,6 +95,13 @@ export function mapMovieRecordToDto(row: MovieRecord): MovieDto {
     durationMin: row.duration_min,
     ageRating: row.age_rating,
     posterUrl: row.poster_url,
+    backdropUrl: row.backdrop_url ?? null,
+    genre: row.genre ?? null,
+    director: row.director ?? null,
+    cast: row.cast_list ?? null,
+    trailerUrl: row.trailer_url ?? null,
+    formats: Array.isArray(row.formats) && row.formats.length > 0 ? row.formats : ['2D'],
+    isHot: Boolean(row.is_hot),
     releaseDate: formatDateOnly(row.release_date),
     status: row.status,
   };
@@ -120,6 +142,15 @@ export class MoviesRepository implements IMoviesRepository {
 
     if (query.ageRating) {
       qb.where('m.age_rating', query.ageRating);
+    }
+
+    if (query.genre && query.genre.length > 0) {
+      const escapedGenre = escapeLikePattern(query.genre);
+      qb.whereRaw("m.genre ILIKE ? ESCAPE '\\'", [`%${escapedGenre}%`]);
+    }
+
+    if (query.isHot !== undefined) {
+      qb.where('m.is_hot', query.isHot);
     }
 
     // SCRUM-43: Filter movies by cinema, date, format (2D/3D/IMAX), and time window via core.showtimes
@@ -182,6 +213,13 @@ export class MoviesRepository implements IMoviesRepository {
       'm.duration_min',
       'm.age_rating',
       'm.poster_url',
+      'm.backdrop_url',
+      'm.genre',
+      'm.director',
+      'm.cast_list',
+      'm.trailer_url',
+      'm.formats',
+      'm.is_hot',
       'm.release_date',
       'm.status',
       'm.created_at',
@@ -236,6 +274,13 @@ export class MoviesRepository implements IMoviesRepository {
         duration_min: input.durationMin,
         age_rating: input.ageRating,
         poster_url: input.posterUrl ?? null,
+        backdrop_url: input.backdropUrl ?? null,
+        genre: input.genre ?? null,
+        director: input.director ?? null,
+        cast_list: input.cast ?? null,
+        trailer_url: input.trailerUrl ?? null,
+        formats: input.formats,
+        is_hot: input.isHot,
         release_date: input.releaseDate ?? null,
         status: input.status,
       })
@@ -256,6 +301,13 @@ export class MoviesRepository implements IMoviesRepository {
     if (input.durationMin !== undefined) patch.duration_min = input.durationMin;
     if (input.ageRating !== undefined) patch.age_rating = input.ageRating;
     if (input.posterUrl !== undefined) patch.poster_url = input.posterUrl;
+    if (input.backdropUrl !== undefined) patch.backdrop_url = input.backdropUrl;
+    if (input.genre !== undefined) patch.genre = input.genre;
+    if (input.director !== undefined) patch.director = input.director;
+    if (input.cast !== undefined) patch.cast_list = input.cast;
+    if (input.trailerUrl !== undefined) patch.trailer_url = input.trailerUrl;
+    if (input.formats !== undefined) patch.formats = input.formats;
+    if (input.isHot !== undefined) patch.is_hot = input.isHot;
     if (input.releaseDate !== undefined) patch.release_date = input.releaseDate;
     if (input.status !== undefined) patch.status = input.status;
 

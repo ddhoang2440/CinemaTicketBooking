@@ -1,6 +1,10 @@
 /**
- * Feature Module Placeholder: Authentication & User Profile (Owner: TV1)
- * Do not implement business logic during project scaffolding.
+ * Authentication & user profile pages (Owner: TV1).
  */
-export const AUTH_FEATURE_OWNER = 'TV1' as const;
+export { LoginPage } from '@/features/auth/LoginPage';
+export { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+export { ProfilePage } from '@/features/auth/ProfilePage';
+export { RegisterPage } from '@/features/auth/RegisterPage';
+export { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
+export { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 

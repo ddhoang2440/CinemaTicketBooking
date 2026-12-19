@@ -64,6 +64,18 @@ describe('Notification Service — Template Rendering', () => {
     expect(rendered.body).toContain('883921');
   });
 
+  it('renders a password reset link and its one-time expiration guidance', async () => {
+    const resetUrl = 'http://localhost:5173/reset-password?token=sample-token';
+    const rendered = await templateService.renderTemplate('password_reset', {
+      name: 'Khánh',
+      resetUrl,
+    });
+
+    expect(rendered.subject).toContain('Đặt lại mật khẩu');
+    expect(rendered.body).toContain(resetUrl);
+    expect(rendered.body).toContain('30 phút');
+  });
+
   it('throws TEMPLATE_DISABLED when template has is_active = false', async () => {
     templates.set('booking_confirmed', {
       ...DEFAULT_TEMPLATES.booking_confirmed!,

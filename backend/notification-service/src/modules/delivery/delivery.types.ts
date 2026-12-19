@@ -4,6 +4,7 @@ export const sendNotificationRequestSchema = z
   .object({
     templateCode: z.enum([
       'email_verification',
+      'password_reset',
       'booking_confirmed',
       'ticket_issued',
       'booking_cancelled',

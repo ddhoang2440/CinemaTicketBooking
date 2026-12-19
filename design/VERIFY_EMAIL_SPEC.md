@@ -8,11 +8,10 @@
 
 ---
 
-## 1. Verification Mechanism (OpenAPI Contract Verified)
+## 1. Verification Mechanism (Runtime API)
 
-- **Mechanism:** **One-time email verification link / token** (`POST /auth/verify-email` accepting `{ token: string }`, backed by `core.email_verifications` `token_hash`, `expires_at`, `consumed_at`).
-- **No 6-digit OTP UI:** `openapi/cinema-api.yaml` does not support OTP codes; therefore no OTP input grid is used.
-- **Resend Endpoint Status:** `openapi/cinema-api.yaml` currently does **not** define a `POST /auth/resend-verification` endpoint — the `Gửi lại email xác thực` secondary control is included in the UI spec as **UNVERIFIED** pending backend endpoint support.
+- **Mechanism:** One-time 6-digit email verification code (`POST /auth/verify-email` accepts `{ verificationCode }`), stored as a keyed hash in `core.email_verifications` and valid for 15 minutes.
+- **Resend:** `POST /auth/resend-verification` accepts `{ email }`, replaces any outstanding code, and returns a generic response that does not reveal whether the account exists or needs verification. Requests share the authentication rate limit.
 
 ---
 
@@ -23,7 +22,7 @@
   - Mail icon badge (`w-14 h-14`, `#FFF2E2` fill, `#F4B057` accent).
   - `<h1>` `Xác thực email` (`Be Vietnam Pro`, `32px / 700 / 40px`, `#261305`).
   - Supporting text: `Chúng tôi đã gửi hướng dẫn xác thực đến email bạn đăng ký.`
-  - Info callout: `Vui lòng kiểm tra hộp thư đến hoặc thư mục Spam để nhấp vào liên kết xác thực một lần.`
+  - Info callout: `Kiểm tra hộp thư đến hoặc thư mục Spam, sau đó nhập mã xác thực gồm 6 chữ số.`
   - Primary CTA: `Quay lại đăng nhập` (`44px`, `#B85200` fill, `#FFF9F3` bold text, `4.73:1` WCAG AA).
   - Secondary action: `Gửi lại email xác thực` (understated outline button).
 
@@ -33,9 +32,9 @@
 
 - **Primary Static Visualization:** `Verification pending` (check inbox / spam).
 - **Additional States (documented for React implementation):**
-  - `Email resent` (confirmation feedback + cooldown; **UNVERIFIED** backend endpoint).
+  - `Email resent` (generic confirmation; the previous code is invalidated).
   - `Verification successful` (after `POST /auth/verify-email` returns `200`, guide user to Login `afdbcd256f8947c1ab8199431f92e6ee` — do **not** skip authentication since `/auth/verify-email` does not issue an `accessToken`).
-  - `Link/token expired` / `Invalid verification link/token` (clear error + prompt resend or re-login).
+  - `Code expired` / `Invalid code` (clear error + prompt resend or re-login).
   - `Rate-limited resend` (`429`) & `Network/server error`.
 - **Booking Return Context:** Preserve safe internal return context from Register; after verification + Login, return to Seat Selection, refresh live seat availability, and require `POST /seat-holds` before Checkout.
 
@@ -44,5 +43,5 @@
 ## 4. Responsive, Accessibility & Acceptance Criteria
 
 - **Responsive & Accessibility:** Matches Login V1 & Register V1 (`448px` card, single-column `390px` mobile, `44px+` buttons, status messages not conveyed by color alone).
-- **Mockup Limitations:** Static Stitch HTML only; token consumption (`POST /auth/verify-email`) and resend verification are **UNVERIFIED** in runtime.
+- **Mockup Limitations:** Static Stitch HTML only; OTP submission and resend behavior are implemented by the application API and frontend.
 

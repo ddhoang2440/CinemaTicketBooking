@@ -12,6 +12,7 @@ export interface AuthUser {
 export interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
+  isRestoringSession?: boolean;
   setSessionUser: (user: AuthUser | null, accessToken?: string | null) => void;
   logout: () => void;
 }
@@ -24,6 +25,7 @@ export function useAuth(): AuthContextValue {
     return {
       user: null,
       isAuthenticated: false,
+      isRestoringSession: false,
       setSessionUser: () => {},
       logout: () => {},
     };
