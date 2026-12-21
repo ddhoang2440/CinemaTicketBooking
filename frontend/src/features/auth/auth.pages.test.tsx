@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import { useAuth } from '@/lib/auth/useAuth';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -15,6 +15,7 @@ import { getSafeAuthDestination } from '@/features/auth/authNavigation';
 vi.mock('@/features/auth/authApi', () => ({
   getProfile: vi.fn(),
   login: vi.fn(),
+  loginWithGoogle: vi.fn(),
   logout: vi.fn(),
   register: vi.fn(),
   requestPasswordReset: vi.fn(),
@@ -22,6 +23,14 @@ vi.mock('@/features/auth/authApi', () => ({
   resetPassword: vi.fn(),
   updateProfile: vi.fn(),
   verifyEmail: vi.fn(),
+}));
+
+vi.mock('@react-oauth/google', () => ({
+  GoogleLogin: ({ onSuccess }: { onSuccess: (response: { credential?: string }) => void }) => (
+    <button type="button" onClick={() => onSuccess({ credential: 'mock-google-id-token' })}>
+      Continue with Google
+    </button>
+  ),
 }));
 
 const profile = {
@@ -50,6 +59,10 @@ function SessionUser() {
 describe('Auth and profile pages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('validates registration fields before making an API request', async () => {
@@ -127,7 +140,10 @@ describe('Auth and profile pages', () => {
     expect(password).toHaveAttribute('type', 'password');
     fireEvent.click(screen.getByRole('button', { name: 'Hiện mật khẩu' }));
     expect(password).toHaveAttribute('type', 'text');
-    expect(screen.getByRole('button', { name: 'Ẩn mật khẩu' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Ẩn mật khẩu' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: profile.email } });
     fireEvent.change(password, { target: { value: 'password' } });
@@ -137,6 +153,34 @@ describe('Auth and profile pages', () => {
       '/booking/seats|{"bookingContext":{"movieId":"movie-1","showtimeId":"show-1","seatIds":["seat-1"]},"refreshAvailability":true}',
     );
     expect(screen.getByTestId('session-user')).toHaveTextContent(profile.fullName);
+  });
+
+  it('shows only the outlined Google sign-in option and uses the safe post-login redirect', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client-id');
+    vi.mocked(authApi.loginWithGoogle).mockResolvedValue({
+      id: profile.id,
+      email: profile.email,
+      role: profile.role,
+    });
+    vi.mocked(authApi.getProfile).mockResolvedValue(profile);
+
+    render(
+      <AuthProvider initialUser={null}>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+          <NavigationState />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    expect(screen.getByText('OR')).toBeInTheDocument();
+    expect(screen.queryByText(/Facebook/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+
+    await waitFor(() => {
+      expect(authApi.loginWithGoogle).toHaveBeenCalledWith('mock-google-id-token');
+    });
+    expect(await screen.findByTestId('navigation-state')).toHaveTextContent('/');
   });
 
   it('rejects external login return URLs', () => {
@@ -168,7 +212,9 @@ describe('Auth and profile pages', () => {
     vi.mocked(authApi.resendVerificationEmail).mockResolvedValue();
 
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/verify-email', state: { email: 'an@example.com' } }]}>
+      <MemoryRouter
+        initialEntries={[{ pathname: '/verify-email', state: { email: 'an@example.com' } }]}
+      >
         <VerifyEmailPage />
       </MemoryRouter>,
     );

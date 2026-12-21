@@ -50,7 +50,7 @@ Suite core cần toàn bộ migration của `core-service` (Auth, CA-01, SH-01, 
 
 `backend/core-service/tests/auth.api.integration.test.ts` chạy toàn bộ auth API trên PostgreSQL thật: suite tự tạo database `auth_api_*`, chạy migrations và seed role, sau đó xóa database đó khi kết thúc. Cấu hình `AUTH_TEST_DATABASE_URL` (hoặc dùng `BO01_TEST_DATABASE_URL` / `SH01_TEST_DATABASE_URL`) bằng URL của PostgreSQL role có quyền `CREATEDB`. Suite không fallback sang `DATABASE_URL`, để tránh ghi hoặc xóa dữ liệu trong database ứng dụng.
 
-Đăng ký phát mã xác thực 6 chữ số; Core chỉ lưu HMAC hash và mã hết hạn sau 15 phút. Endpoint xác thực nhận `verificationCode`. Integration test kiểm tra các hành vi này cùng luồng register/verify/login/refresh/logout.
+Đăng ký phát mã xác thực 6 chữ số; Core chỉ lưu HMAC hash và mã hết hạn sau 15 phút. Endpoint xác thực nhận `verificationCode`. Integration test kiểm tra các hành vi này cùng luồng register/verify/login/refresh/logout, tạo tài khoản Google mới và liên kết tài khoản Google với tài khoản hiện có trên PostgreSQL thật.
 
 Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/auth.api.integration.test.ts`. Nếu không có test database URL, suite được skip. Core API, auth service và database không bị mock; chỉ outbound HTTP tới Notification Service được stub để test không gửi email thật.
 
@@ -65,3 +65,27 @@ Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/auth.api.i
 - Khách chưa đăng nhập bị từ chối (`401`) vì đặt vé là member-only (D-08 revised).
 
 Dùng chung biến `BO01_TEST_DATABASE_URL` (không có thì suite được skip). Chạy bằng `npm run test --workspace=@cinema/core-service -- tests/bo05-booking-payment.integration.test.ts`.
+
+## 5. ID-05 — Security, Google Login & Coverage Evidence
+
+Google login dùng Google Identity Services ở trình duyệt và chỉ gửi `idToken` đến `POST /api/v1/auth/google`. Core xác minh chữ ký, audience, thời hạn và `email_verified` bằng `google-auth-library`; refresh token tiếp tục chỉ nằm trong cookie HttpOnly/Secure. Đặt cùng Web Client ID vào `GOOGLE_CLIENT_ID` (core-service) và `VITE_GOOGLE_CLIENT_ID` (frontend). Không cấu hình ID thì endpoint trả `503 GOOGLE_LOGIN_UNAVAILABLE` và nút Google không hiển thị. Migration `20261213000000_add_google_identity_to_users.ts` thêm `google_sub` nullable, unique; tài khoản Google mới được gán role customer.
+
+### Security test mapping
+
+| Tiêu chí                                                                                                                    | Kiểm thử                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Google JWT, email chưa xác minh, liên kết tài khoản và refresh hash                                                         | `backend/core-service/tests/auth.google.test.ts`                                                                                    |
+| Sai thông tin đăng nhập, payload injection/XSS, CORS allowlist, CSRF, cookie refresh/logout, rate limit                     | `backend/core-service/tests/auth.contract.test.ts`                                                                                  |
+| IDOR/ownership, JWT hết hạn/sai audience/refresh, service scope, chữ ký webhook, CORS, idempotency và payload injection/XSS | `backend/payment-service/tests/security.contract.test.ts`                                                                           |
+| IDOR theo booking/hold/cinema và RBAC                                                                                       | `backend/core-service/tests/bo02-bookings.integration.test.ts`, `sh03-holds.integration.test.ts`, `users-staff.integration.test.ts` |
+| Service JWT và validation của Notification API                                                                              | `backend/notification-service/tests/delivery.api.test.ts`                                                                           |
+
+### Coverage run — 2026-12-13
+
+| Service      | Statements/lines | Kết quả                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------ | ---------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Payment      |           63.52% | Đạt ngưỡng 60%; 9 passed, 44 integration tests skipped do thiếu test database URL                                                                                                                                                                                                                                                                                                                                                                                              |
+| Notification |           75.27% | Đạt ngưỡng 60%; 23 passed, 5 integration tests skipped do thiếu test database URL                                                                                                                                                                                                                                                                                                                                                                                              |
+| Core         |  Chưa có số liệu | Coverage run vẫn chưa xuất báo cáo: 6 test files failed, 11 failed, 167 passed, 98 skipped. Các focused auth suites và migration integration pass trên PostgreSQL thật (27 auth tests; 12 M0 tests; 23 BO-01 migration tests). Một số suite hiện còn lỗi RBAC/API 401 thay vì kết quả mong đợi, customer journey thiếu trạng thái `confirmed`, và SH-02 seat-hold assertion. Không coi coverage gate toàn backend là đã đạt cho tới khi suite hoàn tất và có báo cáo coverage. |
+
+Chạy lại từng service bằng `npm run test:coverage --workspace=@cinema/core-service`, `npm run test:coverage --workspace=@cinema/payment-service` và `npm run test:coverage --workspace=@cinema/notification-service`. Chạy migration Google trước khi kiểm tra trên database: `npm run db:migrate:latest --workspace=@cinema/core-service`.

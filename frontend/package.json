@@ -17,6 +17,7 @@
     "@cinema/shared-types": "*",
     "@cinema/shared-utils": "*",
     "@hookform/resolvers": "^3.9.1",
+    "@react-oauth/google": "^0.13.5",
     "@reduxjs/toolkit": "^2.5.0",
     "@tanstack/react-query": "^5.62.8",
     "class-variance-authority": "^0.7.1",

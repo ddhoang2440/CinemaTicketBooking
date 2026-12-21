@@ -25,6 +25,87 @@ tags:
 - name: Health
 security: []
 paths:
+  /auth/google:
+    post:
+      tags:
+      - Auth
+      operationId: loginWithGoogle
+      summary: Đăng nhập bằng Google Identity Services
+      description: >
+        Gửi Google ID token từ trình duyệt. Core xác minh chữ ký, audience, thời hạn
+        và email đã xác minh; refresh token chỉ được trả qua HttpOnly cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - idToken
+              properties:
+                idToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 8192
+                  pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+            example:
+              idToken: "<Google ID token>"
+      responses:
+        '200':
+          description: Login thành công; refresh token được gửi qua secure cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - accessToken
+                    - expiresInSeconds
+                    - user
+                    properties:
+                      accessToken:
+                        type: string
+                      expiresInSeconds:
+                        type: integer
+                        const: 900
+                      user:
+                        type: object
+                        required:
+                        - id
+                        - email
+                        - role
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          email:
+                            type: string
+                            format: email
+                          role:
+                            type: string
+          headers:
+            Set-Cookie:
+              description: HttpOnly; Secure; SameSite=Strict refresh session cookie.
+              schema:
+                type: string
+        '401':
+          description: Google ID token is invalid, expired, or its email is not verified.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Authentication rate limit exceeded.
+        '503':
+          description: Google login is unavailable until GOOGLE_CLIENT_ID is configured.
   /auth/login:
     post:
       tags:

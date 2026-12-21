@@ -187,6 +187,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
     const tv3Subtitle = files.filter((file) => file.startsWith('20261205101000'));
     const op01Checkin = files.filter((file) => file.startsWith('20261205120000'));
     const ca03Catalog = files.filter((file) => file.startsWith('20261206100000'));
+    const googleIdentity = files.filter((file) => file.startsWith('20261213000000'));
 
     expect(id01).toHaveLength(5);
     expect(ca01).toHaveLength(6);
@@ -196,6 +197,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
     expect(tv3Subtitle).toEqual(['20261205101000_add_showtime_subtitle_type.ts']);
     expect(op01Checkin).toEqual(['20261205120000_create_checkin_and_audit_tables.ts']);
     expect(ca03Catalog).toEqual(['20261206100000_add_catalog_metadata_and_cinema_coords.ts']);
+    expect(googleIdentity).toEqual(['20261213000000_add_google_identity_to_users.ts']);
     expect(files).toEqual([
       ...id01,
       ...ca01,
@@ -205,6 +207,7 @@ describe('SH-01 Migration File Ordering (Static Repository Verification)', () =>
       ...tv3Subtitle,
       ...op01Checkin,
       ...ca03Catalog,
+      ...googleIdentity,
     ]);
   });
 });
@@ -395,7 +398,7 @@ describe.skipIf(!testDatabaseUrl)(
           .select<{ name: string }[]>('name')
           .orderBy('id', 'asc');
         const names = applied.map((row) => row.name);
-        expect(names).toHaveLength(27);
+        expect(names).toHaveLength(28);
 
         const lastCa01Idx = names.findIndex((n) => n.startsWith('20261122160500'));
         const firstSh01Idx = names.findIndex((n) => n.startsWith('20261122161000'));
@@ -473,8 +476,8 @@ describe.skipIf(!testDatabaseUrl)(
           .returning('id');
         expect(allocation?.id).toBeDefined();
 
-        // Roll back CA-03 (1) + OP-01 (1) + TV3 subtitle (1) + SH-03 (1) + BO-01 (7) + SH-01 (5) cleanly and re-apply
-        for (let i = 0; i < 16; i += 1) {
+        // Roll back ID-05 (1) + CA-03 (1) + OP-01 (1) + TV3 subtitle (1) + SH-03 (1) + BO-01 (7) + SH-01 (5) cleanly and re-apply
+        for (let i = 0; i < 17; i += 1) {
           await mergedKnex.migrate.down();
         }
         const remainingAfterDown = await mergedKnex('core.knex_migrations').select('name');
@@ -482,7 +485,7 @@ describe.skipIf(!testDatabaseUrl)(
 
         await mergedKnex.migrate.latest();
         const reapplied = await mergedKnex('core.knex_migrations').select('name');
-        expect(reapplied).toHaveLength(27);
+        expect(reapplied).toHaveLength(28);
       }, 60_000);
     });
 

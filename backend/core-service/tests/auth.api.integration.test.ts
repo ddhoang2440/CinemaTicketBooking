@@ -12,6 +12,16 @@ import { seed as seedRoles } from '../db/seeds/00_roles.js';
 import { env } from '../src/config/env.js';
 import { hashVerificationCode } from '../src/common/utils/hash.util.js';
 
+const googleAuthMock = vi.hoisted(() => ({
+  verifyIdToken: vi.fn(),
+}));
+
+vi.mock('google-auth-library', () => ({
+  OAuth2Client: class {
+    verifyIdToken = googleAuthMock.verifyIdToken;
+  },
+}));
+
 const adminUrl =
   process.env.AUTH_TEST_DATABASE_URL ??
   process.env.BO01_TEST_DATABASE_URL ??
@@ -25,6 +35,7 @@ const initSql = path.resolve(
 );
 const cookieName = process.env.REFRESH_COOKIE_NAME ?? 'cinema_refresh';
 const webOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:5173').origin;
+const googleClientId = 'auth-integration-client-id';
 
 interface NotificationRequestBody {
   templateCode: string;
@@ -84,6 +95,7 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
     DATABASE_URL: process.env.DATABASE_URL,
     DB_SCHEMA: process.env.DB_SCHEMA,
     NODE_ENV: process.env.NODE_ENV,
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   };
 
   let admin: pg.Client | undefined;
@@ -179,6 +191,7 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
     process.env.DATABASE_URL = databaseUrl;
     process.env.DB_SCHEMA = 'core';
     process.env.NODE_ENV = 'test';
+    process.env.GOOGLE_CLIENT_ID = googleClientId;
     vi.resetModules();
 
     const databaseModule = await import('../src/config/database.js');
@@ -193,6 +206,7 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
   beforeEach(() => {
     notificationRequestBody = undefined;
     verificationCode = undefined;
+    googleAuthMock.verifyIdToken.mockReset();
     stubNotificationRequest();
   });
 
@@ -303,6 +317,85 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
     expect(loggedOutRefresh.status).toBe(401);
   });
 
+  it('creates a Google customer and persists its role and hashed refresh session', async () => {
+    const email = createEmail();
+    const googleSub = `google-${randomUUID()}`;
+    googleAuthMock.verifyIdToken.mockResolvedValue({
+      getPayload: () => ({
+        sub: googleSub,
+        email: email.toUpperCase(),
+        email_verified: true,
+        name: 'Google Integration Customer',
+      }),
+    });
+
+    const response = await post('/api/v1/auth/google').send({
+      idToken: 'google.header.signature',
+    });
+
+    expect(response.status).toBe(200);
+    expect(googleAuthMock.verifyIdToken).toHaveBeenCalledWith({
+      idToken: 'google.header.signature',
+      audience: googleClientId,
+    });
+    expect(response.body.data.user).toMatchObject({
+      email,
+      role: 'customer',
+    });
+    expect(response.body.data.expiresInSeconds).toBe(900);
+
+    const user = await testDb!('users').where({ id: response.body.data.user.id }).first();
+    expect(user).toMatchObject({
+      email,
+      google_sub: googleSub,
+      status: 'active',
+      is_verified: true,
+    });
+    expect(
+      await testDb!('user_roles')
+        .join('roles', 'user_roles.role_id', 'roles.id')
+        .where({ user_id: user.id, 'roles.code': 'customer' })
+        .first(),
+    ).toBeTruthy();
+
+    const refreshCookie = getRefreshCookiePair(response);
+    const refreshHeader = response.headers['set-cookie']?.[0] ?? '';
+    expect(refreshHeader).toContain('HttpOnly');
+    expect(refreshHeader).toContain('Secure');
+    expect(refreshHeader).toContain('SameSite=Strict');
+    const refreshSession = await testDb!('refresh_sessions')
+      .where({ token_hash: tokenHash(getRefreshToken(refreshCookie)) })
+      .first();
+    expect(refreshSession.user_id).toBe(user.id);
+  });
+
+  it('links a Google identity to an existing account without creating a duplicate', async () => {
+    const email = createEmail();
+    await registerAndVerify(email);
+    const existingUser = await testDb!('users').where({ email }).first();
+    const googleSub = `google-${randomUUID()}`;
+    googleAuthMock.verifyIdToken.mockResolvedValue({
+      getPayload: () => ({
+        sub: googleSub,
+        email,
+        email_verified: true,
+        name: 'Integration Customer',
+      }),
+    });
+
+    const response = await post('/api/v1/auth/google').send({
+      idToken: 'google.header.signature',
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.user.id).toBe(existingUser.id);
+    expect(await testDb!('users').whereRaw('LOWER(email) = ?', [email])).toHaveLength(1);
+    const linkedUser = await testDb!('users').where({ id: existingUser.id }).first();
+    expect(linkedUser.google_sub).toBe(googleSub);
+    expect(linkedUser.status).toBe('active');
+    expect(linkedUser.is_verified).toBe(true);
+  });
+
   it('rejects login before verification and duplicate registration using database constraints/state', async () => {
     const email = createEmail();
     const registration = await post('/api/v1/auth/register').send({
@@ -383,21 +476,27 @@ describe.skipIf(!adminUrl)('Auth API integration with real PostgreSQL', () => {
     });
     expect(reset.status).toBe(200);
 
-    const activeSessions = await testDb!('refresh_sessions')
-      .where({ user_id: user.id, is_revoked: false });
+    const activeSessions = await testDb!('refresh_sessions').where({
+      user_id: user.id,
+      is_revoked: false,
+    });
     expect(activeSessions).toHaveLength(0);
     expect((await login(email)).status).toBe(401);
     expect(
-      (await post('/api/v1/auth/login').send({
-        email,
-        password: 'ChangedPassword456',
-      })).status,
+      (
+        await post('/api/v1/auth/login').send({
+          email,
+          password: 'ChangedPassword456',
+        })
+      ).status,
     ).toBe(200);
     expect(
-      (await post('/api/v1/auth/reset-password').send({
-        token: resetToken,
-        password: 'AnotherPassword789',
-      })).status,
+      (
+        await post('/api/v1/auth/reset-password').send({
+          token: resetToken,
+          password: 'AnotherPassword789',
+        })
+      ).status,
     ).toBe(400);
   });
 

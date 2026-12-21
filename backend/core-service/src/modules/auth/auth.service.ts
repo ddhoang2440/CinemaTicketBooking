@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { getDb } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../common/errors/AppError.js';
@@ -30,6 +31,17 @@ function getUserRole(db: ReturnType<typeof getDb>, userId: string) {
     .where('user_roles.user_id', userId)
     .select('roles.code')
     .first();
+}
+
+function isGoogleSubUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    'constraint' in error &&
+    error.code === '23505' &&
+    error.constraint === 'uq_users_google_sub'
+  );
 }
 
 function isEmailUniqueViolation(error: unknown): boolean {
@@ -191,10 +203,7 @@ export async function requestPasswordReset(emailInput: string): Promise<void> {
   const now = new Date();
 
   const user = await getDb().transaction(async (trx) => {
-    const account = await trx('users')
-      .whereRaw('LOWER(email) = ?', [email])
-      .forUpdate()
-      .first();
+    const account = await trx('users').whereRaw('LOWER(email) = ?', [email]).forUpdate().first();
     if (!account || account.status !== 'active' || !account.is_verified) {
       return null;
     }
@@ -232,11 +241,7 @@ export async function resetPassword(token: string, password: string): Promise<vo
   const db = getDb();
   const tokenHash = hashToken(token);
   const candidate = await db('password_resets').where({ token_hash: tokenHash }).first();
-  if (
-    !candidate ||
-    candidate.is_used ||
-    new Date(candidate.expires_at).getTime() <= Date.now()
-  ) {
+  if (!candidate || candidate.is_used || new Date(candidate.expires_at).getTime() <= Date.now()) {
     throw new AppError(400, 'INVALID_PASSWORD_RESET_TOKEN', PASSWORD_RESET_INVALID_MESSAGE);
   }
 
@@ -250,12 +255,7 @@ export async function resetPassword(token: string, password: string): Promise<vo
       .forUpdate()
       .first();
 
-    if (
-      !user ||
-      !reset ||
-      reset.is_used ||
-      new Date(reset.expires_at).getTime() <= now.getTime()
-    ) {
+    if (!user || !reset || reset.is_used || new Date(reset.expires_at).getTime() <= now.getTime()) {
       throw new AppError(400, 'INVALID_PASSWORD_RESET_TOKEN', PASSWORD_RESET_INVALID_MESSAGE);
     }
 
@@ -332,6 +332,19 @@ export async function loginUser(data: LoginInput): Promise<{
     throw new AppError(403, 'ACCOUNT_INACTIVE', 'Tài khoản chưa xác thực email');
   }
 
+  return createUserSession(db, user);
+}
+
+interface SessionUserRecord {
+  id: string;
+  email: string;
+  cinema_id?: string | null;
+}
+
+async function createUserSession(
+  db: ReturnType<typeof getDb>,
+  user: SessionUserRecord,
+): Promise<{ accessToken: string; rawRefreshToken: string; user: PublicUser }> {
   const role = await getUserRole(db, user.id);
   if (!role) {
     throw new AppError(500, 'USER_ROLE_MISSING', 'Tài khoản chưa được gán role');
@@ -355,6 +368,133 @@ export async function loginUser(data: LoginInput): Promise<{
     rawRefreshToken,
     user: { id: user.id, email: user.email, role: role.code },
   };
+}
+
+export async function loginWithGoogle(
+  idToken: string,
+): Promise<{ accessToken: string; rawRefreshToken: string; user: PublicUser }> {
+  if (!env.GOOGLE_CLIENT_ID) {
+    throw new AppError(503, 'GOOGLE_LOGIN_UNAVAILABLE', 'Đăng nhập Google chưa được cấu hình');
+  }
+
+  const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: env.GOOGLE_CLIENT_ID,
+    });
+    payload = ticket.getPayload();
+  } catch {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google ID token không hợp lệ hoặc đã hết hạn');
+  }
+
+  if (
+    !payload ||
+    typeof payload.sub !== 'string' ||
+    payload.sub.length === 0 ||
+    typeof payload.email !== 'string' ||
+    payload.email_verified !== true
+  ) {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google ID token không hợp lệ hoặc đã hết hạn');
+  }
+
+  const identity = {
+    googleSub: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    fullName: (payload.name?.trim() || payload.email.split('@')[0] || payload.email).slice(0, 100),
+  };
+  const db = getDb();
+
+  let user: SessionUserRecord;
+  try {
+    user = await db.transaction(async (trx) => {
+      const linkedUser = await trx('users')
+        .where({ google_sub: identity.googleSub })
+        .forUpdate()
+        .first();
+      if (linkedUser) {
+        if (linkedUser.status !== 'active' || !linkedUser.is_verified) {
+          throw new AppError(403, 'ACCOUNT_INACTIVE', 'Tài khoản không thể đăng nhập');
+        }
+        return linkedUser as SessionUserRecord;
+      }
+
+      const emailUser = await trx('users')
+        .whereRaw('LOWER(email) = ?', [identity.email])
+        .forUpdate()
+        .first();
+      if (emailUser) {
+        if (emailUser.google_sub && emailUser.google_sub !== identity.googleSub) {
+          throw new AppError(
+            409,
+            'GOOGLE_ACCOUNT_CONFLICT',
+            'Email đã liên kết với tài khoản Google khác',
+          );
+        }
+        if (emailUser.status !== 'active' && emailUser.status !== 'pending') {
+          throw new AppError(403, 'ACCOUNT_INACTIVE', 'Tài khoản không thể đăng nhập');
+        }
+
+        const now = new Date();
+        await trx('users')
+          .where({ id: emailUser.id })
+          .update({
+            google_sub: identity.googleSub,
+            status: 'active',
+            is_verified: true,
+            verified_at: emailUser.verified_at ?? now,
+            updated_at: now,
+          });
+        return { ...emailUser, status: 'active', is_verified: true } as SessionUserRecord;
+      }
+
+      const role = await trx('roles').where({ code: 'customer' }).first();
+      if (!role) {
+        throw new AppError(500, 'DEFAULT_ROLE_MISSING', 'Không tìm thấy role customer');
+      }
+
+      const now = new Date();
+      const [newUser] = await trx('users')
+        .insert({
+          email: identity.email,
+          password_hash: await hashPassword(generateRandomToken()),
+          full_name: identity.fullName,
+          status: 'active',
+          is_verified: true,
+          verified_at: now,
+          google_sub: identity.googleSub,
+        })
+        .returning(['id', 'email', 'cinema_id']);
+      if (!newUser) {
+        throw new AppError(500, 'USER_CREATION_FAILED', 'Không thể tạo tài khoản');
+      }
+
+      await trx('user_roles').insert({ user_id: newUser.id, role_id: role.id });
+      return newUser as SessionUserRecord;
+    });
+  } catch (error) {
+    if (isGoogleSubUniqueViolation(error)) {
+      const concurrentlyLinkedUser = await db('users')
+        .where({ google_sub: identity.googleSub, status: 'active', is_verified: true })
+        .first();
+      if (concurrentlyLinkedUser) {
+        user = concurrentlyLinkedUser as SessionUserRecord;
+      } else {
+        throw new AppError(409, 'GOOGLE_ACCOUNT_CONFLICT', 'Tài khoản Google đã được liên kết');
+      }
+    } else if (isEmailUniqueViolation(error)) {
+      throw new AppError(
+        409,
+        'GOOGLE_ACCOUNT_CONFLICT',
+        'Email đã được liên kết với tài khoản khác',
+      );
+    } else {
+      throw error;
+    }
+  }
+
+  return createUserSession(db, user);
 }
 
 type RefreshResult =

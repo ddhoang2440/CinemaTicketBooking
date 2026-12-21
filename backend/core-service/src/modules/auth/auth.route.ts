@@ -3,6 +3,7 @@ import * as authController from './auth.controller.js';
 import { validate } from '../../common/middleware/validate.middleware.js';
 import {
   forgotPasswordSchema,
+  googleLoginSchema,
   loginSchema,
   registerSchema,
   resendVerificationSchema,
@@ -28,9 +29,20 @@ router.post(
   validate(resendVerificationSchema),
   authController.resendVerification,
 );
-router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
-router.post('/reset-password', authLimiter, validate(resetPasswordSchema), authController.resetPassword);
+router.post(
+  '/forgot-password',
+  authLimiter,
+  validate(forgotPasswordSchema),
+  authController.forgotPassword,
+);
+router.post(
+  '/reset-password',
+  authLimiter,
+  validate(resetPasswordSchema),
+  authController.resetPassword,
+);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
+router.post('/google', authLimiter, validate(googleLoginSchema), authController.googleLogin);
 router.post('/refresh', authLimiter, requireSameOrigin, authController.refresh);
 router.post('/logout', authLimiter, requireSameOrigin, authController.logout);
 

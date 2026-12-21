@@ -2,8 +2,7 @@ import 'dotenv/config';
 import { z } from 'zod';
 import type { DatabaseSchemaName, ServiceName } from '@cinema/shared-types';
 
-export const DEV_PLACEHOLDER_JWT_SECRET =
-  'replace_with_at_least_32_byte_random_secret_placeholder';
+export const DEV_PLACEHOLDER_JWT_SECRET = 'replace_with_at_least_32_byte_random_secret_placeholder';
 export const DEV_PLACEHOLDER_SERVICE_JWT_SECRET =
   'replace_with_at_least_32_byte_internal_service_secret';
 export const DEV_PLACEHOLDER_QR_SECRET = 'replace_with_at_least_32_byte_qr_token_secret';
@@ -23,6 +22,7 @@ const envSchema = z
       .default(`postgresql://cinema_user:${DEV_PLACEHOLDER_DB_PASSWORD}@localhost:5432/cinema`),
     REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
     WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+    GOOGLE_CLIENT_ID: z.string().trim().min(1).optional().or(z.literal('')),
     CORE_SERVICE_URL: z.string().min(1).default('http://localhost:4001'),
     PAYMENT_SERVICE_URL: z.string().min(1).default('http://localhost:4002'),
     NOTIFICATION_SERVICE_URL: z.string().min(1).default('http://localhost:4003'),
