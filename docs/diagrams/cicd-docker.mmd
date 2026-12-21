@@ -1,0 +1,33 @@
+flowchart TB
+  subgraph CI["GitHub Actions CI/CD (.github/workflows/ci.yml — push / PR vào main, develop)"]
+    direction LR
+    S1["1. Checkout &amp; Node 22<br/>npm install"] --> S2["2. PG 17 + Redis 7<br/>Init 3 schemas &amp; Migrate/Seed"]
+    S2 --> S3["3. Static Analysis<br/>typecheck, lint, build (7 ws)"]
+    S3 --> S4["4. Automated Tests<br/>Vitest + Demo Seed"]
+    S4 --> S5["5. Validate Compose<br/>docker compose config"]
+    S5 --> S6["6. CD Auto-Deploy<br/>Vercel (SPA) + Railway (3 API)"]
+  end
+
+  subgraph DC["Kiến trúc Docker Compose Local (docker-compose.yml — 8 containers)"]
+    direction LR
+    PG[("postgres:17-alpine<br/>:5432 (core/pay/notif)")]
+    RD[("redis:7-alpine<br/>:6379")]
+    MP["mailpit<br/>:1025 SMTP / :8025 UI"]
+    MIG["db-migrate (one-shot)<br/>01-init + migrate + seed"]
+    CORE["core-api<br/>:4001"]
+    PAY["payment-api<br/>:4002"]
+    NOTIF["notification-api<br/>:4003"]
+    WEB["web (Nginx + React SPA)<br/>:8080"]
+
+    PG --> MIG
+    MIG --> CORE
+    MIG --> PAY
+    MIG --> NOTIF
+    RD --> CORE
+    RD --> PAY
+    MP --> NOTIF
+    CORE --> WEB
+    PAY --> WEB
+  end
+
+  CI ~~~ DC

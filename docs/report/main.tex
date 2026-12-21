@@ -1,1 +1,693 @@
-sê
+\documentclass[12pt,a4paper]{report}
+
+% ---- Packages chuan cho pdfLaTeX + Tieng Viet ----
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{mathptmx}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage[top=2.5cm,bottom=2.5cm,left=3.0cm,right=2.0cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+% ---- Bang mau hoc thuat & CinemaHub ----
+\definecolor{cinemaEspresso}{HTML}{261305}
+\definecolor{cinemaAccent}{HTML}{A65D42}
+\definecolor{cinemaOrange}{HTML}{B85200}
+\definecolor{codeBg}{HTML}{F8F9FA}
+\definecolor{codeBorder}{HTML}{E5E7EB}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codeBg},
+  frame=single,
+  rulecolor=\color{codeBorder},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+% ---- Header & Footer ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{gray}{Cinema Ticket Booking System (CinemaHub)}}
+\fancyhead[R]{\small\textcolor{gray}{Báo cáo Đồ án Học phần}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\headheight}{15pt}
+\sloppy
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{cinemaEspresso}}
+  {\chaptertitlename\ \thechapter}{12pt}{\Huge}
+
+\setlist[itemize]{noitemsep, topsep=3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+% ============================================================
+% TRANG BIA
+% ============================================================
+\newgeometry{top=2.4cm,bottom=2.4cm,left=2.2cm,right=2.2cm}
+\begin{titlepage}
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=1.5pt]
+      ([xshift=1.6cm, yshift=-1.6cm]current page.north west)
+      rectangle
+      ([xshift=-1.6cm, yshift=1.6cm]current page.south east);
+    \draw[line width=0.6pt]
+      ([xshift=1.82cm, yshift=-1.82cm]current page.north west)
+      rectangle
+      ([xshift=-1.82cm, yshift=1.82cm]current page.south east);
+  \end{tikzpicture}
+
+  \centering
+  \vspace*{0.2cm}
+  {\large\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\par}
+  \vspace{0.15cm}
+  {\large\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+  \vspace{0.15cm}
+  {\large\bfseries KHOA CÔNG NGHỆ THÔNG TIN\par}
+
+  \vspace{0.75cm}
+  \includegraphics[width=3.2cm]{images/hcmus-logo.png}
+
+  \vspace{0.75cm}
+  {\large\bfseries BÁO CÁO ĐỒ ÁN CUỐI KỲ\par}
+
+  \vspace{0.4cm}
+  \rule{0.7\linewidth}{0.6pt}\\[0.35cm]
+  {\Large\bfseries ĐỀ TÀI:\\[0.2cm]
+  \LARGE CinemaHub -- Cinema Ticket Booking System\par}
+  \vspace{0.2cm}
+  {\normalsize\itshape Hệ thống đặt vé xem phim trực tuyến theo kiến trúc hướng dịch vụ (SOA)\par}
+  \vspace{0.25cm}
+  \rule{0.7\linewidth}{0.6pt}
+
+  \vspace{0.9cm}
+  \begin{minipage}{0.88\linewidth}
+    \normalsize
+    \textbf{Mã số nhóm:} 01 \\[0.6cm]
+    \begin{minipage}[t]{0.56\linewidth}
+      \textbf{Sinh viên thực hiện:}\\[6pt]
+      \begin{tabular}{@{}l@{\hspace{6pt}}c@{\hspace{6pt}}l@{}}
+        Đào Duy Hoàng & -- & 24127376 \\[3pt]
+        Nguyễn Gia Khánh & -- & 24127184 \\[3pt]
+        Nguyễn Bá Quốc Học & -- & 24127045 \\[3pt]
+        Nguyễn Huy Hoàng & -- & 24127378 \\[3pt]
+        Võ Minh Huy & -- & 24127405 \\
+      \end{tabular}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.40\linewidth}
+      \textbf{Giảng viên hướng dẫn:}\\[6pt]
+      GV. Nguyễn Lê Hoàng Dũng\\[4pt]
+      GV. Mai Anh Tuấn
+    \end{minipage}
+  \end{minipage}
+
+  \vfill
+  {\normalsize\bfseries TP. Hồ Chí Minh, năm 2026\par}
+  \vspace*{0.2cm}
+\end{titlepage}
+\restoregeometry
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+
+% ============================================================
+% CHUONG 1: GIOI THIEU VA PHAN TICH YEU CAU
+% ============================================================
+\chapter{Giới thiệu và Phân tích Yêu cầu}
+
+\section{Mục tiêu và Phạm vi Đề tài}
+Hệ thống \textbf{Cinema Ticket Booking System (CinemaHub)} được xây dựng nhằm giải quyết bài toán đặt vé xem phim trực tuyến cho chuỗi rạp chiếu phim tại Việt Nam theo kiến trúc hướng dịch vụ (SOA), đáp ứng đầy đủ các yêu cầu kỹ thuật của học phần:
+\begin{itemize}
+  \item Xây dựng giao diện người dùng dạng Single Page Application (SPA) bằng \textbf{React 19}, \textbf{TypeScript}, \textbf{Vite} và \textbf{Tailwind CSS 4}, hỗ trợ responsive trên màn hình di động (\texttt{360px/375px}), máy tính bảng (\texttt{768px}) và máy tính để bàn (\texttt{1280px/1440px}).
+  \item Tách biệt 3 dịch vụ backend độc lập bằng \textbf{Node.js 22 + Express 5}: \texttt{core-service} (\texttt{:4001}), \texttt{payment-service} (\texttt{:4002}) và \texttt{notification-service} (\texttt{:4003}), kết hợp \textbf{PostgreSQL 17} chia 3 schema riêng biệt và \textbf{Redis 7}.
+  \item Đặc tả hợp đồng API chuẩn hóa bằng \textbf{OpenAPI 3.1} (\texttt{openapi/cinema-api.yaml} và \texttt{openapi/internal-api.yaml}), chia sẻ kiểu dữ liệu qua workspace \texttt{@cinema/shared-types}.
+  \item Đóng gói toàn bộ hạ tầng bằng \textbf{Docker Compose}, tự động chạy migration/seed và kiểm thử tự động qua \textbf{GitHub Actions CI}.
+\end{itemize}
+
+\textbf{Quyết định phạm vi nghiệp vụ (ADR D-08 bản cập nhật):} Quy trình đặt vé áp dụng mô hình \textbf{Member-Only Booking} (khách hàng cần đăng nhập và xác thực để giữ ghế, tạo đơn đặt vé và thanh toán); các chức năng ngoài phạm vi MVP như cổng thanh toán thật, WebSocket thời gian thực, khuyến mãi/voucher hoặc trợ lý ảo được giữ ngoài phạm vi đồ án.
+
+\section{Vai trò Người dùng và Phân quyền}
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Phân quyền 5 vai trò người dùng trong hệ thống CinemaHub}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{|P{3.0cm}|l|Y|}
+    \hline
+    \textbf{Vai trò} & \textbf{Mã role} & \textbf{Quyền hạn chính} \\
+    \hline
+    Khách vãng lai & \texttt{guest} & Chỉ được xem trang chủ, danh sách/chi tiết phim, cụm rạp, lịch chiếu và sơ đồ ghế (không được giữ ghế hay đặt vé). \\
+    \hline
+    Thành viên & \texttt{customer} & Bắt buộc đăng nhập và xác thực email (Member-Only Booking) để giữ ghế 5 phút, tạo đơn đặt vé, thanh toán giả lập, xem vé QR và hủy vé. \\
+    \hline
+    Nhân viên rạp & \texttt{staff} & Soát vé QR (check-in) trong cửa sổ $[-30, +30]$ phút quanh giờ chiếu và xem danh sách khán giả thuộc cụm rạp được phân công. \\
+    \hline
+    Quản lý rạp & \texttt{manager} & Quyền của \texttt{staff}; quản lý suất chiếu, cấu hình giá vé, xem báo cáo doanh thu/lấp đầy và quản lý trạng thái nhân viên trong phạm vi cụm rạp của mình. \\
+    \hline
+    Quản trị viên & \texttt{admin} & Toàn quyền trên toàn hệ thống: quản lý phim, cụm rạp, phòng chiếu, suất chiếu, giá vé, nhân sự và báo cáo tổng hợp. \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\section{Các Luồng Nghiệp vụ Chính}
+\begin{enumerate}
+  \item \textbf{Thiết lập hệ thống:} Admin đăng nhập $\rightarrow$ tạo cụm rạp, phòng chiếu và sơ đồ ghế (bao gồm ghế thường, VIP và cặp ghế đôi liên kết) $\rightarrow$ nhập danh mục phim và combo bắp nước $\rightarrow$ lập lịch suất chiếu (tự động kiểm tra khoảng đệm vệ sinh 15 phút) và cấu hình bảng giá VNĐ.
+  \item \textbf{Đăng ký, Xác thực \& Khôi phục mật khẩu:} Khách hàng đăng ký $\rightarrow$ nhận mã \textbf{OTP 6 chữ số} qua email (\texttt{Mailpit}) để xác thực tài khoản (\texttt{is\_verified = true}); luồng quên mật khẩu sử dụng liên kết chứa token một lần (32--128 ký tự). Khi đăng nhập thành công (Email hoặc Google OAuth2), hệ thống cấp Access Token (JWT 15 phút trong RAM) và Refresh Token (cookie \texttt{HttpOnly}).
+  \item \textbf{Đặt vé \& Thanh toán (Member-Only Booking):} Khách vãng lai có thể xem phim, lịch chiếu và sơ đồ ghế; tuy nhiên, để gọi \texttt{POST /api/v1/seat-holds} giữ ghế 5 phút và \texttt{POST /api/v1/bookings} tạo đơn, người dùng \textbf{bắt buộc} phải đăng nhập (\texttt{Customer} đã xác thực; API từ chối mọi request thiếu token hoặc guest token với HTTP \texttt{401}). Thành viên chọn tối đa 8 ghế (ghế đôi nguyên cặp) $\rightarrow$ nhập thông tin, chọn bắp nước tại \texttt{/booking/checkout} $\rightarrow$ thanh toán giả lập tại \texttt{payment-service} $\rightarrow$ webhook HMAC cập nhật trạng thái và cấp vé QR + gửi email xác nhận.
+  \item \textbf{Hủy vé \& Hoàn tiền:} Thành viên hủy đơn đã xác nhận trước giờ chiếu tối thiểu 120 phút và chưa check-in $\rightarrow$ giải phóng \texttt{seat\_allocations}, hủy vé và tạo bản ghi hoàn tiền tại \texttt{payment-service}.
+  \item \textbf{Vận hành \& Soát vé QR:} Nhân viên rạp quét mã QR tại \texttt{/admin/checkins} $\rightarrow$ hệ thống xác thực chữ ký QR, cửa sổ $[-30, +30]$ phút và chống quét trùng qua \texttt{UNIQUE(ticket\_id)}.
+\end{enumerate}
+
+\section{User Stories và Use Cases Chính}
+\begin{table}[H]
+  \centering
+  \small
+  \caption{User Stories và Use Cases trọng tâm theo từng vai trò}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{|c|P{2.5cm}|Y|P{3.6cm}|}
+    \hline
+    \textbf{Mã} & \textbf{Vai trò} & \textbf{User Story} & \textbf{Use Case chính} \\
+    \hline
+    US-01 & Guest / Customer & Tìm phim, lọc suất chiếu theo rạp/ngày/định dạng để chọn lịch phù hợp. & UC-01: Tìm kiếm \& lọc phim, suất chiếu \\
+    \hline
+    US-02 & Customer & Chọn ghế (thường/VIP/đôi nguyên cặp) và giữ ghế 5 phút an toàn. & UC-02: Chọn sơ đồ ghế \& tạo giữ ghế nguyên tử \\
+    \hline
+    US-03 & Customer & Chọn bắp nước, thanh toán giả lập, nhận vé QR và hủy vé trước 120 phút. & UC-03: Đặt vé, thanh toán \& hoàn tiền \\
+    \hline
+    US-04 & Staff & Quét mã QR vé tại rạp trong cửa sổ $[-30, +30]$ phút, chống quét trùng. & UC-04: Soát vé QR (Check-in) \\
+    \hline
+    US-05 & Manager & Tạo/sửa suất chiếu, cấu hình giá vé, xem doanh thu và quản lý nhân viên rạp mình. & UC-05: Vận hành suất chiếu, giá vé \& báo cáo \\
+    \hline
+    US-06 & Admin & Quản lý toàn bộ phim, cụm rạp, phòng chiếu, suất chiếu và nhân sự. & UC-06: Quản trị hệ thống chuỗi rạp \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{images/diagram-usecase.png}
+  \caption{Sơ đồ Use Case tổng quát hệ thống CinemaHub theo 5 tác nhân}
+\end{figure}
+
+% ============================================================
+% CHUONG 2: KIEN TRUC HE THONG
+% ============================================================
+\chapter{Kiến trúc Hệ thống}
+
+\section{Kiến trúc Hướng Dịch vụ (SOA)}
+Hệ thống được tổ chức theo kiến trúc monorepo gồm 3 package dùng chung (\texttt{@cinema/shared-types}, \texttt{@cinema/shared-utils}, \texttt{@cinema/api-contracts}), 3 dịch vụ backend Express 5 độc lập và 1 ứng dụng React 19 SPA:
+\begin{itemize}
+  \item \textbf{\texttt{core-service} (Port \texttt{4001}, Schema \texttt{core}):} Đảm nhiệm các domain cốt lõi: Auth/Users, Catalog (Movies, Cinemas, Auditoriums, Seats), Showtimes/Pricing/Seat Holds, Bookings/Tickets, Check-ins và Reports.
+  \item \textbf{\texttt{payment-service} (Port \texttt{4002}, Schema \texttt{payment}):} Quản lý phiên thanh toán giả lập, kiểm tra chữ ký HMAC-SHA256 khi gửi webhook callback về \texttt{core-service}, chống replay attack và xử lý hoàn tiền idempotent.
+  \item \textbf{\texttt{notification-service} (Port \texttt{4003}, Schema \texttt{notification}):} Quản lý mẫu email và gửi email xác thực OTP, xác nhận đặt vé, hủy/hoàn tiền thông qua Nodemailer và Mailpit (không chặn luồng giao dịch chính).
+\end{itemize}
+
+\textbf{Lý do chọn SOA 3 dịch vụ:} So với Monolith thuần túy, việc tách \texttt{payment-service} và \texttt{notification-service} giúp cô lập dữ liệu thanh toán/hoàn tiền, tách khóa bí mật HMAC và cho phép gửi email bất đồng bộ không làm chậm API đặt vé. So với Microservices phân tán quá mức (mỗi bảng 1 service), giữ các module nghiệp vụ liên kết chặt (\texttt{movies}, \texttt{showtimes}, \texttt{seat\_holds}, \texttt{bookings}) trong \texttt{core-service} cho phép tận dụng \textbf{ACID transaction} của PostgreSQL 17 và khóa \texttt{FOR UPDATE} để đảm bảo không bao giờ xảy ra đặt trùng ghế.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{images/diagram-architecture.png}
+  \caption{Sơ đồ kiến trúc SOA 3 dịch vụ, quyền sở hữu schema (\texttt{core}, \texttt{payment}, \texttt{notification}) và hạ tầng dữ liệu}
+\end{figure}
+
+\section{So sánh CSR và SSR trên Hệ thống Thực tế}
+Ứng dụng lựa chọn \textbf{Client-Side Rendering (CSR)} bằng React 19 + Vite SPA vì giao diện chứa nhiều tương tác trạng thái phức tạp (chọn ghế theo sơ đồ, đồng hồ đếm ngược 5 phút theo \texttt{expiresAt} từ server, bộ lọc lịch chiếu, bảng quản trị và drawer). Để tối ưu thời gian tải ban đầu vốn là nhược điểm của CSR, nhóm áp dụng tách mã theo route bằng \texttt{React.lazy()} và \texttt{Suspense}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{So sánh CSR (đã triển khai \& đo thực tế) và SSR cho CinemaHub}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{|P{3.2cm}|Y|Y|}
+    \hline
+    \textbf{Tiêu chí} & \textbf{CSR -- React 19 SPA (Lựa chọn)} & \textbf{SSR -- Server-Side Rendering} \\
+    \hline
+    Độ phức tạp triển khai & Đơn giản, đóng gói tĩnh trên Vercel/Nginx, tách biệt hoàn toàn với 3 API services. & Phải duy trì Node SSR server, xử lý hydration mismatch cho đồng hồ đếm ngược và JWT in-memory. \\
+    \hline
+    Tải ban đầu (đo thực tế) & \texttt{index-*.js}: \textbf{683.59 KB} trước nén (\textbf{200.01 KB} sau nén \texttt{gzip} $\le$ ngưỡng 250 KB); CSS: \textbf{52.85 KB} (\textbf{10.21 KB gzip}). & HTML có sẵn nội dung ngay lần đầu, nhưng vẫn phải tải JS bundle để hydrate. \\
+    \hline
+    Code splitting theo route & Chunks tách riêng: \texttt{MovieListingPage} (5.07 KB), \texttt{AdminMoviesPage} (4.17 KB), \texttt{StaffManagementPage} (4.35 KB), \texttt{ReportsDashboardPage} (3.28 KB), \texttt{CheckinPage} (3.45 KB) gzip. & Không cần thiết cho trang ít tương tác, nhưng bắt buộc cho tương tác sơ đồ ghế. \\
+    \hline
+    Phù hợp nghiệp vụ & Tối ưu cho trang chọn ghế, checkout, dashboard quản trị nhiều tương tác và giữ JWT trong RAM. & Phù hợp hơn cho trang tin tức/landing thuần SEO ít trạng thái phiên. \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/csr-bundle-evidence.png}
+  \caption{Minh chứng kiến trúc CSR (\texttt{dist/index.html}) và tách chunk theo route khi build production}
+\end{figure}
+
+% ============================================================
+% CHUONG 3: THIET KE API VA CO SO DU LIEU
+% ============================================================
+\chapter{Thiết kế API và Cơ sở Dữ liệu}
+
+\section{Quy ước API và Đặc tả OpenAPI 3.1}
+Toàn bộ API tuân thủ quy ước RESTful JSON thống nhất trong \texttt{openapi/cinema-api.yaml} (API công khai \texttt{/api/v1/*}) và \texttt{openapi/internal-api.yaml} (giao tiếp nội bộ \texttt{/internal/*}):
+\begin{itemize}
+  \item \textbf{Envelope phản hồi:} Thành công trả về \texttt{\{ data, meta: \{ requestId, page?, pageSize?, total?, totalPages? \} \}}; lỗi trả về \texttt{\{ error: \{ code, message, details?, requestId \} \}}.
+  \item \textbf{Định dạng dữ liệu chuẩn:} Tiền tệ lưu và trả bằng số nguyên \texttt{VNĐ} (\texttt{integer/bigint}); thời gian chuẩn \textbf{UTC ISO-8601} (\texttt{Z}) ở backend và định dạng sang múi giờ \texttt{Asia/Ho\_Chi\_Minh} ở frontend.
+  \item \textbf{Idempotency:} Các thao tác tạo giữ ghế (\texttt{POST /api/v1/seat-holds}), tạo đơn đặt vé (\texttt{POST /api/v1/bookings}) và thanh toán bắt buộc có header \texttt{Idempotency-Key} và kiểm tra \texttt{payload\_hash}.
+\end{itemize}
+
+\begin{lstlisting}[caption={Trích đoạn đặc tả OpenAPI 3.1 cho API giữ ghế nguyên tử (/seat-holds)}]
+/seat-holds:
+  post:
+    summary: Create atomic 5-minute seat hold (Member-Only)
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, minLength: 8, maxLength: 128 }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            required: [showtimeId, seatIds]
+            properties:
+              showtimeId: { type: string, format: uuid }
+              seatIds: { type: array, minItems: 1, maxItems: 8, items: { type: string, format: uuid } }
+    responses:
+      '201': { description: Created seat hold group with expiresAt (UTC) }
+      '409': { description: Seat conflict or idempotency payload mismatch }
+      '422': { description: >8 seats or incomplete couple seat pair }
+\end{lstlisting}
+
+\section{Thiết kế Cơ sở Dữ liệu PostgreSQL 17}
+PostgreSQL 17 được chia thành 3 schema độc lập (\texttt{core}: 26 bảng, \texttt{payment}: 5 bảng, \texttt{notification}: 4 bảng) nhằm đảm bảo mỗi dịch vụ chỉ đọc/ghi trên schema của mình và không có khóa ngoại xuyên schema.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Các bảng dữ liệu trọng yếu và ràng buộc toàn vẹn trong PostgreSQL 17}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{|P{4.1cm}|P{2.7cm}|Y|}
+    \hline
+    \textbf{Schema.Bảng} & \textbf{Phụ trách} & \textbf{Ràng buộc, Chỉ mục \& Ý nghĩa nghiệp vụ} \\
+    \hline
+    \texttt{core.users},\newline \texttt{roles}, \texttt{user\_roles} & Nguyễn Gia Khánh & Lưu tài khoản, mật khẩu băm, vai trò (\texttt{r.code}) và phạm vi \texttt{cinema\_id} cho Staff/Manager. \\
+    \hline
+    \texttt{core.movies}, \texttt{cinemas},\newline \texttt{auditoriums}, \texttt{seats},\newline \texttt{seat\_pairs} & Nguyễn Bá Quốc Học & Metadata phim (\texttt{formats text[]}), tọa độ rạp (\texttt{chk\_\-cinemas\_\-coordinates\_\-pair}), ghế đôi bắt buộc gắn \texttt{couple\_\-pair\_id} với trigger tối đa 2 ghế/cặp. \\
+    \hline
+    \texttt{core.showtimes} & Đào Duy Hoàng & GIST exclusion \texttt{showtime\_\-no\_\-room\_\-overlap} cấm trùng lịch cùng phòng (kèm buffer 15 phút); composite \texttt{UNIQUE(id, auditorium\_id)}. \\
+    \hline
+    \texttt{core.ticket\_prices} & Đào Duy Hoàng & \texttt{UNIQUE(showtime\_id, seat\_type)}, \texttt{amount\_vnd BIGINT >= 0} (standard, vip, couple). \\
+    \hline
+    \texttt{core.seat\_hold\_groups},\newline \texttt{seat\_holds} & Đào Duy Hoàng & Thời hạn 5 phút (\texttt{expires\_at > created\_at}), partial unique \texttt{uq\_\-seat\_\-hold\_\-active} chống giữ trùng ghế; composite FK tới \texttt{showtimes} và \texttt{seats}. \\
+    \hline
+    \texttt{core.seat\_allocations} & Đào Duy Hoàng,\newline Nguyễn Huy Hoàng & Partial unique \texttt{uq\_\-seat\_\-allocation\_\-active} (\texttt{WHERE status='active'}) bảo chứng không thể bán trùng ghế khi có race condition. \\
+    \hline
+    \texttt{core.bookings},\newline \texttt{booking\_seats}, \texttt{tickets} & Nguyễn Huy Hoàng & Lưu giá từng ghế tại thời điểm đặt, tổng tiền VNĐ, mã QR băm (\texttt{qr\_token\_hash}) cùng trigger \texttt{fn\_\-check\_\-ticket\_\-consistency}. \\
+    \hline
+    \texttt{core.ticket\_checkins} & Võ Minh Huy & \texttt{UNIQUE(ticket\_id)} chống quét lặp vé QR, gắn \texttt{staff\_id} và \texttt{checked\_in\_at}. \\
+    \hline
+    \texttt{payment.payments},\newline \texttt{refunds} & Nguyễn Huy Hoàng & Partial unique \texttt{uq\_\-payments\_\-booking\_\-succeeded} chống thanh toán trùng; trigger \texttt{fn\_\-check\_\-refund\_\-eligibility}. \\
+    \hline
+    \texttt{notification.}\newline \texttt{notification\_\-deliveries} & Võ Minh Huy & Theo dõi trạng thái gửi email OTP, vé điện tử, hoàn tiền. \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/diagram-erd.png}
+  \caption{Sơ đồ quan hệ thực thể (ERD) tổng quan giữa các bảng cốt lõi}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{images/diagram-seat-state.png}
+  \caption{Vòng đời trạng thái ghế (\texttt{available} $\rightarrow$ \texttt{held} $\rightarrow$ \texttt{sold} $\rightarrow$ \texttt{checked\_in})}
+\end{figure}
+
+% ============================================================
+% CHUONG 4: KIEN TRUC FRONT-END
+% ============================================================
+\chapter{Kiến trúc Front-end}
+
+\section{Cây Định tuyến (Routing) và Bố cục Dùng chung}
+Frontend sử dụng React Router với 4 Layout dùng chung để đảm bảo nhất quán thương hiệu và phân tách rõ khu vực khách hàng và quản trị:
+\begin{itemize}
+  \item \textbf{\texttt{MainLayout}:} Gắn \texttt{Header} và \texttt{Footer} chuẩn Espresso (\texttt{\#261305}) cho \texttt{/} (Trang chủ V3), \texttt{/movies}, \texttt{/movies/:movieId}, \texttt{/cinemas}, \texttt{/showtimes}, \texttt{/my-tickets}, \texttt{/my-tickets/:bookingId}, \texttt{/profile}.
+  \item \textbf{\texttt{AuthLayout}:} Dùng cho \texttt{/login}, \texttt{/register}, \texttt{/verify-email}, \texttt{/forgot-password}, \texttt{/reset-password}.
+  \item \textbf{\texttt{BookingLayout}:} Bố cục tập trung có thanh tiến trình 3 bước và đồng hồ đếm ngược giữ ghế cho \texttt{/booking/seats/:showtimeId}, \texttt{/booking/checkout}, \texttt{/booking/payment/:paymentId}, \texttt{/booking/result}.
+  \item \textbf{\texttt{AdminLayout}:} Thanh điều hướng dọc cố định (\texttt{\#20252B}, 220px) kèm phân quyền hiển thị menu theo vai trò cho \texttt{/admin/showtimes}, \texttt{/admin/checkins}, \texttt{/admin/movies}, \texttt{/admin/cinemas}, \texttt{/admin/reports}, \texttt{/admin/staff}.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.80\textheight,keepaspectratio]{images/diagram-routing-tree.png}
+  \caption{Cây định tuyến (Routing Tree) ứng dụng React 19 SPA (\texttt{frontend/src/app/router/index.tsx})}
+\end{figure}
+
+\section{Shared Admin Design System và Quản lý State}
+Nhóm đã chuẩn hóa bộ thành phần dùng chung tại \texttt{frontend/src/components/admin/} (tài liệu hóa tại \texttt{docs/02-architecture/SHARED-UI-GUIDE.md}) gồm: \texttt{AdminPageHeader}, \texttt{AdminStatCard}, \texttt{AdminStatusBadge}, \texttt{AdminTableShell} (hỗ trợ skeleton, làm mờ \texttt{isRefreshing} chống giựt trang và chuyển thẻ trên mobile), \texttt{AdminDrawer}, \texttt{AdminConfirmDialog} và \texttt{AdminToast}.
+
+\textbf{Phân loại State trong ứng dụng:}
+\begin{itemize}
+  \item \textbf{Server state:} Dữ liệu phim, rạp, suất chiếu, sơ đồ ghế, báo cáo được đồng bộ từ REST API qua \texttt{apiFetch} / TanStack Query.
+  \item \textbf{URL state:} Bộ lọc tìm kiếm, rạp, phim, ngày, trạng thái và trang hiện tại đồng bộ qua \texttt{useSearchParams}.
+  \item \textbf{Context state:} \texttt{AuthContext} lưu thông tin phiên và Access Token trong bộ nhớ RAM (tự động khôi phục khi F5 qua cookie \texttt{HttpOnly /auth/refresh}).
+  \item \textbf{Local state:} Ghế đang chọn tạm thời, trạng thái mở/đóng drawer và form input (\texttt{react-hook-form} + \texttt{zod}).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{images/diagram-booking-flow.png}
+  \caption{Luồng tuần tự tương tác và dữ liệu trong quy trình đặt vé}
+\end{figure}
+
+% ============================================================
+% CHUONG 5: MO TA CHUC NANG VA GIAO DIEN THUC TE
+% ============================================================
+\chapter{Mô tả Chức năng và Minh họa Giao diện}
+
+\section{Giao diện Khách hàng (Homepage V3, Phim, Đặt vé)}
+Trang chủ (\texttt{/}) được xây dựng theo đúng thiết kế Stitch V3 với phần \textbf{Phim nổi bật}, thanh \textbf{Đặt vé nhanh} liên hoàn 4 bước (\textit{Phim $\rightarrow$ Rạp $\rightarrow$ Ngày $\rightarrow$ Suất chiếu $\rightarrow$ Chọn ghế}) và lưới 6 cột \textit{Phim đang chiếu} / \textit{Phim sắp chiếu}. Trang \texttt{/movies} hỗ trợ tìm kiếm gợi ý tự động, lọc theo rạp, ngày, định dạng, độ tuổi và sắp xếp.
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.66\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/homepage-v3-1440.png}
+    \caption{Trang chủ CinemaHub trên Desktop (1440px)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/homepage-v3-375.png}
+    \caption{Trang chủ trên Mobile (375px)}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{images/pyseed-movies-1440.png}
+  \caption{Trang Danh sách phim (\texttt{/movies}) với bộ lọc và dữ liệu phân tầng phổ biến}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{images/customer-seat-selection-1440.png}
+  \caption{Màn hình Chọn ghế (\texttt{/booking/seats/:showtimeId}) với giữ ghế 5 phút từ server}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{images/customer-checkout-1440.png}
+  \caption{Màn hình Thanh toán (\texttt{/booking/checkout}) hiển thị đếm ngược, bắp nước và tổng tiền VNĐ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{images/customer-ticket-detail-1440.png}
+  \caption{Màn hình Chi tiết vé QR (\texttt{/my-tickets/:bookingId}) và tùy chọn hủy vé trước 120 phút}
+\end{figure}
+
+\section{Giao diện Quản trị và Vận hành Rạp}
+Khu vực quản trị áp dụng bảng màu trung tính SaaS chuyên nghiệp, đảm bảo đầy đủ thao tác CRUD ngay trong trang qua Drawer và Dialog xác nhận:
+\begin{itemize}
+  \item \textbf{Quản lý Suất chiếu \& Giá vé (\texttt{/admin/showtimes}):} Thống kê nhanh, lọc đa tiêu chí, tạo/sửa suất chiếu (phụ thuộc rạp $\rightarrow$ phòng), chuyển trạng thái hợp lệ và cấu hình giá vé VNĐ theo hạng ghế.
+  \item \textbf{Báo cáo Doanh thu \& Lấp đầy (\texttt{/admin/reports}):} Thống kê doanh thu VNĐ, số vé bán, tỷ lệ lấp đầy và biểu đồ doanh thu theo phim theo phạm vi cụm rạp.
+  \item \textbf{Quản lý Nhân viên rạp (\texttt{/admin/staff}):} Tra cứu nhân sự theo vai trò/trạng thái/cụm rạp, xem chi tiết và kích hoạt/vô hiệu hóa tài khoản trong phạm vi phân quyền.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.66\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/admin-showtimes-1440.png}
+    \caption{Quản lý Suất chiếu \& Giá vé trên Desktop (1440px)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/admin-showtimes-mobile-375.png}
+    \caption{Giao diện thẻ gọn trên Mobile (375px)}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{images/pyseed-manager-reports-1440.png}
+  \caption{Báo cáo Doanh thu \& Tỉ lệ lấp đầy cụm rạp (\texttt{/admin/reports})}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{images/staff-admin-1440.png}
+  \caption{Quản lý Nhân viên rạp (\texttt{/admin/staff}) với bộ lọc và phân quyền theo rạp}
+\end{figure}
+
+% ============================================================
+% CHUONG 6: BAO MAT, KIEM THU VA HIEU NANG
+% ============================================================
+\chapter{Bảo mật, Kiểm thử và Hiệu năng}
+
+\section{Các Biện pháp Bảo mật đã Triển khai}
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Tổng hợp kiểm soát bảo mật theo yêu cầu phi chức năng (Mục 3.1)}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{|P{2.8cm}|Y|P{2.2cm}|}
+    \hline
+    \textbf{Hạng mục} & \textbf{Cơ chế triển khai trong mã nguồn} & \textbf{Trạng thái} \\
+    \hline
+    JWT Access Token & Hạn 15 phút, chỉ lưu trong RAM (\texttt{tokenStorage.ts}), kiểm tra \texttt{iss}, \texttt{aud}, \texttt{exp}; API giữ ghế/đặt vé không hỗ trợ guest token (\texttt{401}). & Kiểm thử tự động \\
+    \hline
+    Refresh Token & Lưu hash trong DB, cookie \texttt{HttpOnly}, \texttt{SameSite=Strict}, xoay vòng và thu hồi khi logout/reuse. & Kiểm thử tự động \\
+    \hline
+    Phân quyền & Middleware \texttt{authenticate}, \texttt{authorize(...allowedRoles)} và \texttt{scopeToCinema(getCinemaId)} (\texttt{authorize.ts}). & Kiểm thử tự động \\
+    \hline
+    Injection & Truy vấn Knex parameterized; sort/filter whitelist qua Zod; không dùng \texttt{dangerouslySet\-InnerHTML}. & Kiểm thử tự động \\
+    \hline
+    CSRF / CORS & API dùng header \texttt{Authorization}; kiểm tra \texttt{Origin} trên cookie routes; CORS giới hạn origin cấu hình. & Kiểm thử tự động \\
+    \hline
+    Rate Limit / DoS & \texttt{express-rate-limit} + Redis store theo route nhạy cảm; giới hạn \texttt{pageSize <= 100} và body \texttt{100kb}. & Kiểm thử tự động \\
+    \hline
+    Server-to-Server & Webhook ký HMAC-SHA256 kèm replay protection; API nội bộ dùng Service JWT (\texttt{aud}, \texttt{scope}, 60s). & Kiểm thử tự động \\
+    \hline
+    Bảo vệ dữ liệu & DTO loại bỏ \texttt{password\_hash}, \texttt{token\_hash}; không lộ stack trace ở production; cấu hình \texttt{helmet}. & Kiểm thử tự động \\
+    \hline
+    Quản lý bí mật & Biến môi trường tách qua \texttt{.env.example}; không chứa secret trong bundle \texttt{VITE\_*} hoặc mã nguồn. & Kiểm tra cấu hình \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{So sánh các kỹ thuật xác thực Server-to-Server trong hệ thống}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{|P{3.0cm}|Y|Y|}
+    \hline
+    \textbf{Kỹ thuật} & \textbf{Cơ chế \& Chống tấn công} & \textbf{Áp dụng trong CinemaHub} \\
+    \hline
+    Service JWT (Signed) & Token ngắn hạn (60s), kiểm tra \texttt{iss}, \texttt{aud}, \texttt{scope}, \texttt{exp}. & Giao tiếp \texttt{core-service} $\leftrightarrow$ \texttt{payment-service} và \texttt{notification-service}. \\
+    \hline
+    HMAC-SHA256 Webhook & Ký payload + timestamp, so sánh hằng thời gian (\texttt{timingSafeEqual}), chống replay. & Webhook callback kết quả thanh toán từ \texttt{payment-service} về \texttt{core-service}. \\
+    \hline
+    API Key nội bộ & Khóa chia sẻ qua biến môi trường, tách biệt theo dịch vụ. & Lớp bảo vệ bổ trợ cho endpoint nội bộ \texttt{/internal/*}. \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\section{Kết quả Kiểm thử Tự động Thực tế}
+Các bộ kiểm thử được chạy trực tiếp trên PostgreSQL 17, Redis 7 và trình duyệt Chrome. Sau khi hợp nhất PR \#22 vào nhánh \texttt{main} tại commit \texttt{59bfab6}, nhóm đã chạy lại toàn bộ static analysis, Frontend unit/component, bộ Bảo mật/Auth (ID-05) và bộ Migration PG17; các bộ tích hợp nghiệp vụ TV3/BO và Chrome E2E (\texttt{full-booking-flow.spec.ts}) được chạy và nghiệm thu đầy đủ trên commit \texttt{e035b70} (ngay trước khi merge PR \#22):
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Kết quả kiểm thử tổng hợp trên toàn hệ thống (commit \texttt{59bfab6} và \texttt{e035b70})}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{|P{3.0cm}|Y|P{3.0cm}|}
+    \hline
+    \textbf{Loại kiểm thử} & \textbf{Phạm vi và lệnh thực thi} & \textbf{Kết quả} \\
+    \hline
+    Static Analysis (\texttt{59bfab6}) & \texttt{git diff --check}, \texttt{npm run lint}, \texttt{npm run typecheck}, \texttt{npm run build} (7 workspaces) & \textbf{PASS} (exit 0) \\
+    \hline
+    Frontend Unit/Component (\texttt{59bfab6}) & \texttt{npm test -w @cinema/frontend} (Vitest + React Testing Library) & \textbf{66 / 66 PASS} (11 files) \\
+    \hline
+    Bảo mật \& Xác thực ID-05 (\texttt{59bfab6}) & \texttt{auth.google} (4), \texttt{auth.contract} (15), \texttt{auth.api} PG17 (9), \texttt{payment/security.contract} (5), \texttt{payment/health} (4) & \textbf{37 / 37 PASS} (5 files) \\
+    \hline
+    Migration nền tảng PG17 (\texttt{59bfab6}) & \texttt{m0-foundation} (12), \texttt{bo01-migrations} (23), \texttt{sh01-migrations} (17) (28 core migrations + 3 seeds) & \textbf{52 / 52 PASS} (3 files) \\
+    \hline
+    Tích hợp Nghiệp vụ PG17 (\texttt{e035b70}) & \texttt{tv3-showtime-\allowbreak availability} (1), \texttt{sh02-api} (6), \texttt{sh02-sh03-\allowbreak createapp} (3), \texttt{sh03-holds} (16), \texttt{sh03-concurrency} (7), \texttt{bo02-bookings} (43), \texttt{bo05-booking-\allowbreak payment} (5) & \textbf{81 / 81 PASS} (7 files, 0 skipped) \\
+    \hline
+    Staff API PG17 (\texttt{e035b70}) & \texttt{users-staff.\allowbreak integration.test.ts} (phân quyền Admin/Manager, lọc rạp, đổi trạng thái) & \textbf{4 / 4 PASS} \\
+    \hline
+    Chrome E2E Full Flow (\texttt{e035b70}) & \texttt{npx playwright test tests/e2e/\allowbreak full-booking-flow.spec.ts --workers=1} (đặt vé, thất bại, Admin CRUD) & \textbf{3 / 3 PASS} \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/test-evidence-backend-pg17.png}
+  \caption{Minh chứng kết quả kiểm thử Bảo mật, Google Login và Migration PostgreSQL 17}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/test-evidence-frontend.png}
+  \caption{Minh chứng kết quả kiểm thử đơn vị \& component Frontend (66/66 PASS)}
+\end{figure}
+
+\section{Hiệu năng và Sinh Dữ liệu Kiểm thử Thực tế}
+Để kiểm chứng phân trang, lọc, tỷ lệ lấp đầy và báo cáo doanh thu, nhóm đã xây dựng bộ \textbf{Python Frequency-Based Seeder} (\texttt{database/python\_seeder/}) sử dụng \texttt{psycopg 3} (\texttt{COPY FROM STDIN}) và \texttt{Faker}:
+\begin{itemize}
+  \item Sinh dữ liệu theo phân phối tần suất thực tế (20\% phim hot, 50\% trung bình, 30\% thấp; khung giờ 10\% sáng, 20\% chiều, 35\% tối, 35\% khuya; phân nhóm lấp đầy Empty/Low/Medium/High/Sold-out).
+  \item Trên profile \texttt{MEDIUM}, script nạp thành công \textbf{145.223 bản ghi} trong \textbf{12,09 giây} (gồm 1.153 suất chiếu, 12.506 đơn đặt vé, 27.622 vé, 8.803 lượt check-in) với \textbf{8/8 kiểm tra toàn vẹn SQL đạt 0 vi phạm}.
+  \item Về hiệu năng bundle SPA: \texttt{npm run build -w @cinema/frontend} tạo bundle chính \textbf{683.59 KB} trước nén (\textbf{200.01 KB} sau nén \texttt{gzip}, đạt yêu cầu $\le$ 250 KB gzip), các bảng truy vấn đều có chỉ mục (\texttt{idx\_showtimes\_starts\_at}, \texttt{idx\_bookings\_user\_created}, \texttt{idx\_seat\_allocations\_showtime\_id}) và phân trang qua tham số \texttt{page/pageSize}.
+  \item \textbf{Kết quả \texttt{EXPLAIN ANALYZE} thực tế trên PostgreSQL 17 (tập dữ liệu đã seed):}
+    \begin{itemize}
+      \item Truy vấn lọc lịch chiếu đang mở bán (\texttt{core.showtimes}): sử dụng \texttt{Index Scan using idx\_showtimes\_starts\_at}, \textbf{Execution Time: 0.411 ms}.
+      \item Truy vấn lịch sử đặt vé theo người dùng (\texttt{core.bookings}): sử dụng \texttt{Index Scan using idx\_bookings\_user\_created}, \textbf{Execution Time: 28.189 ms} (tập 12.529 bản ghi).
+    \end{itemize}
+  \item \textbf{Đo độ trễ API thực tế trên \texttt{core-service} + PostgreSQL 17 + Redis 7 (20 requests/endpoint):}
+    \begin{itemize}
+      \item \texttt{GET /api/v1/movies?page=1\&pageSize=12}: trung bình \textbf{5,25 ms}, p95 \textbf{7,57 ms} (đạt mục tiêu $< 200\text{ ms}$).
+      \item \texttt{GET /api/v1/showtimes?page=1\&pageSize=10}: trung bình \textbf{8,82 ms}, p95 \textbf{12,86 ms} (đạt mục tiêu $< 200\text{ ms}$).
+      \item \texttt{GET /api/v1/showtimes/:id/seats}: trung bình \textbf{3,99 ms}, p95 \textbf{4,81 ms} (đạt mục tiêu $< 100\text{ ms}$).
+    \end{itemize}
+  \item \textbf{Coverage \& \texttt{npm audit}:} \texttt{payment-service} đạt \textbf{63,52\%} và \texttt{notification-service} đạt \textbf{75,27\%} statements/lines (vượt ngưỡng $\ge 60\%$); \texttt{npm audit --omit=dev} ghi nhận 6 cảnh báo ở các dependency cần nâng cấp major (\texttt{nodemailer}, \texttt{react-router-dom}, \texttt{zod}) và không có secret rò rỉ.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/test-evidence-performance.png}
+  \caption{Minh chứng \texttt{EXPLAIN ANALYZE} trên PostgreSQL 17 và kích thước bundle production Vite}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/test-evidence-api-latency.png}
+  \caption{Minh chứng độ trễ API thực tế ($< 200\text{ ms}$ / $< 100\text{ ms}$) và kết quả \texttt{npm audit}}
+\end{figure}
+
+% ============================================================
+% CHUONG 7: QUY TRINH LAM VIEC VA KET LUAN
+% ============================================================
+\chapter{Quy trình Làm việc và Bài học Kinh nghiệm}
+
+\section{Thống kê Đóng góp và Quy trình Git}
+Nhóm làm việc theo quy trình Feature Branch $\rightarrow$ Pull Request $\rightarrow$ Code Review $\rightarrow$ Tích hợp vào \texttt{main}. Thống kê số lượng commit theo biểu đồ GitHub Contributors trên nhánh \texttt{main} (không tính merge commits):
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Thống kê đóng góp theo GitHub Contributors trên nhánh \texttt{main}}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{|P{2.5cm}|P{3.6cm}|c|Y|}
+    \hline
+    \textbf{Tài khoản Git} & \textbf{Thành viên} & \textbf{Commits} & \textbf{Module phụ trách chính} \\
+    \hline
+    \texttt{ddhoang2440} & Đào Duy Hoàng & 15 & SH-01/02/03, Admin Showtimes UI, Shared Admin System, Homepage V3, Seeders \\
+    \hline
+    \texttt{huycentrix} & Võ Minh Huy & 13 & Check-in QR, Reports, Notification Service, Docker Compose, CI/CD, E2E \\
+    \hline
+    \texttt{gloryh241106} & Nguyễn Huy Hoàng & 6 & Bookings, Concessions, Tickets, Payment Service, Refund \\
+    \hline
+    \texttt{1yua3} & Nguyễn Gia Khánh & 5 & Auth, JWT/Refresh Token, OTP, Google Login, Security Tests, RBAC, Users \\
+    \hline
+    \texttt{Intarn} & Nguyễn Bá Quốc Học & 3 & Movies, Cinemas, Auditoriums, Seats, Couple-Seat Schema \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/github-contributors.png}
+  \caption{Minh chứng thống kê đóng góp trên GitHub Contributors (nhánh \texttt{main})}
+\end{figure}
+
+\section{Quy trình CI/CD và Hạ tầng Docker Compose}
+\textbf{Pipeline CI/CD (\texttt{.github/workflows/ci.yml}):} Tự động kích hoạt khi có \texttt{push} hoặc \texttt{pull\_request} vào \texttt{main}/\texttt{develop} trên runner \texttt{ubuntu-latest} kèm 2 service container \texttt{postgres:17-alpine} và \texttt{redis:7-alpine} với \texttt{healthcheck}:
+\begin{enumerate}
+  \item Cài đặt phụ thuộc trên Node.js 22 (\texttt{npm install}).
+  \item Khởi tạo 3 schema PostgreSQL (\texttt{01-init-schemas.sql}), chạy tuần tự Knex migrations và seeds cho cả 3 dịch vụ (\texttt{core}, \texttt{payment}, \texttt{notification}).
+  \item Kiểm tra tĩnh và biên dịch toàn bộ 7 workspaces (\texttt{npm run typecheck}, \texttt{npm run lint}, \texttt{npm run build}).
+  \item Chạy kiểm thử tự động (\texttt{npm run test}), nạp dữ liệu demo (\texttt{db:seed:demo}) và kiểm tra tính hợp lệ của cấu hình Docker (\texttt{docker compose config --quiet}).
+  \item Khi các bước trên đạt yêu cầu trên nhánh \texttt{main}, Vercel và Railway tự động build và triển khai bản cập nhật lên môi trường Cloud.
+\end{enumerate}
+
+\textbf{Cấu trúc Docker Compose (\texttt{docker-compose.yml}):} Đóng gói toàn bộ 8 container chạy đồng bộ bằng lệnh \texttt{docker compose up}:
+\begin{itemize}
+  \item \textbf{Hạ tầng dữ liệu:} \texttt{postgres} (17-alpine, port \texttt{5432}, volume \texttt{postgres\_data}), \texttt{redis} (7-alpine, port \texttt{6379}, volume \texttt{redis\_data}) và \texttt{mailpit} (SMTP \texttt{1025} / Web UI \texttt{8025}).
+  \item \textbf{Job khởi tạo:} \texttt{db-migrate} (\texttt{infrastructure/docker/migrate/Dockerfile}) chạy một lần sau khi \texttt{postgres} healthy để áp dụng migration và seed dữ liệu mẫu.
+  \item \textbf{Tầng ứng dụng:} \texttt{core-api} (\texttt{:4001}), \texttt{payment-api} (\texttt{:4002}), \texttt{notification-api} (\texttt{:4003}) và \texttt{web} (Nginx phục vụ React SPA build tĩnh tại \texttt{:8080}).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{images/diagram-cicd-docker.png}
+  \caption{Luồng CI/CD trên GitHub Actions và kiến trúc 8 container trong \texttt{docker-compose.yml}}
+\end{figure}
+
+\section{Khó khăn và Bài học Kinh nghiệm}
+\begin{itemize}
+  \item \textbf{Thứ tự migration phụ thuộc giữa các thành viên:} Khi nhiều người cùng phát triển bảng tham chiếu chéo (\texttt{users} $\rightarrow$ \texttt{cinemas} $\rightarrow$ \texttt{showtimes} $\rightarrow$ \texttt{bookings}), việc khóa thứ tự migration (\texttt{ID-01} $\rightarrow$ \texttt{CA-01} $\rightarrow$ \texttt{SH-01} $\rightarrow$ \texttt{BO-01}) và viết test kiểm chứng trên PostgreSQL 17 thực tế giúp phát hiện sớm lỗi khóa ngoại.
+  \item \textbf{Chống đặt trùng ghế (Concurrency):} Không thể chỉ kiểm tra ở tầng ứng dụng; giải pháp kết hợp \texttt{SELECT ... FOR UPDATE} trong transaction và \texttt{PARTIAL UNIQUE INDEX} ở PostgreSQL 17 đã triệt tiêu 100\% lỗi race condition khi 20 luồng cùng giữ 1 ghế hoặc 1 cặp ghế đôi.
+  \item \textbf{Đồng bộ giao diện đa thành viên:} Việc tách sớm \texttt{MainLayout}, \texttt{BookingLayout}, \texttt{AdminLayout} và bộ \texttt{src/components/admin/*} giúp toàn nhóm thống nhất trải nghiệm người dùng và tránh trùng lặp mã nguồn.
+\end{itemize}
+
+% ============================================================
+% CHUONG 8: KET LUAN VA HUONG PHAT TRIEN
+% ============================================================
+\chapter{Kết luận và Hướng phát triển}
+
+\section{Kết quả Đạt được}
+Nhóm 01 đã hoàn thành việc phân tích, thiết kế và xây dựng trọn vẹn hệ thống \textbf{CinemaHub -- Cinema Ticket Booking System} đáp ứng đầy đủ các yêu cầu cốt lõi của học phần:
+\begin{itemize}
+  \item \textbf{Kiến trúc SOA 3 dịch vụ:} Tách biệt rõ ràng \texttt{core-service}, \texttt{payment-service} và \texttt{notification-service} với 3 schema PostgreSQL 17 độc lập (\texttt{core}, \texttt{payment}, \texttt{notification}), giao tiếp qua Service JWT, HMAC-SHA256 webhook và Redis 7 rate limiter.
+  \item \textbf{Đảm bảo toàn vẹn dữ liệu \& chống race condition:} Giải quyết triệt để bài toán trùng lịch chiếu (\texttt{GIST} exclusion + buffer 15 phút), giữ ghế 5 phút nguyên tử, chọn ghế đôi nguyên cặp và cấp phát ghế không trùng lặp qua \texttt{SELECT ... FOR UPDATE} kết hợp \texttt{PARTIAL UNIQUE INDEX}.
+  \item \textbf{Hoàn thiện giao diện Khách hàng \& Quản trị:} Triển khai React 19 SPA với 4 layout dùng chung, đầy đủ luồng tìm kiếm phim, chọn ghế, checkout, thanh toán giả lập, vé QR, soát vé Check-in, báo cáo doanh thu và quản lý nhân sự.
+  \item \textbf{Kiểm thử & Triển khai Cloud:} Thực thi kiểm thử tự động từ unit, contract bảo mật, migration/concurrency trên PostgreSQL 17 đến Chrome E2E, đo hiệu năng thực tế và triển khai hoàn chỉnh lên Cloud:
+    \begin{itemize}
+      \item \textbf{Frontend (Vercel):} \url{https://cinemahub-ddhoang2440.vercel.app}
+      \item \textbf{Core Service API (Railway):} \url{https://core-service-production-ab36b4cc.up.railway.app/api/v1/health}
+      \item \textbf{Payment Service API (Railway):} \url{https://payment-service-production-3076297a.up.railway.app/api/v1/health}
+    \end{itemize}
+\end{itemize}
+
+\section{Giới hạn Còn tồn tại}
+\begin{itemize}
+  \item \textbf{Thanh toán giả lập:} \texttt{payment-service} hiện mô phỏng luồng thanh toán và hoàn tiền (kèm webhook HMAC), chưa kết nối với cổng thanh toán thương mại thực tế.
+  \item \textbf{Đồng bộ sơ đồ ghế:} Sơ đồ ghế hiện cập nhật theo cơ chế tải/làm mới theo yêu cầu (\textit{pull}), chưa đẩy thay đổi tức thời qua WebSocket khi có người khác vừa giữ ghế.
+  \item \textbf{Khuyến mãi / Voucher:} Chưa triển khai module mã giảm giá trong phạm vi MVP theo quyết định nghiệp vụ của nhóm.
+  \item \textbf{Cảnh báo thư viện (\texttt{npm audit}):} Còn 6 cảnh báo ở các dependency cần nâng cấp major (\texttt{zod}, \texttt{react-router-dom}, \texttt{nodemailer}); nhóm giữ phiên bản hiện tại để bảo toàn tính tương thích toàn monorepo.
+\end{itemize}
+
+\section{Hướng Phát triển Tiếp theo}
+\begin{itemize}
+  \item Tích hợp cổng thanh toán thật (VNPay, MoMo hoặc Stripe) vào \texttt{payment-service} dựa trên kiến trúc webhook HMAC sẵn có.
+  \item Bổ sung WebSocket / Server-Sent Events (SSE) kết hợp Redis Pub/Sub để cập nhật trạng thái ghế theo thời gian thực trên màn hình chọn ghế.
+  \item Mở rộng module khuyến mãi/voucher, điểm tích lũy thành viên và hỗ trợ xuất hóa đơn điện tử.
+  \item Bổ sung kiểm thử tải (\texttt{autocannon} / k6) và ngưỡng Lighthouse Performance CI trên môi trường cloud production.
+\end{itemize}
+
+\end{document}
