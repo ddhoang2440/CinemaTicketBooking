@@ -1,0 +1,77 @@
+flowchart LR
+  Root["createBrowserRouter (appRouter)"]
+
+  Root --> ML["MainLayout (Header & Footer)"]
+  Root --> AL["AuthLayout (Minimal Brand)"]
+  Root --> BL["BookingLayout (3-Step & Timer)"]
+  Root --> ADM["AdminLayout (/admin, Sidebar 220px)"]
+
+  subgraph MainRoutes["Public & Member Routes"]
+    direction LR
+    R_Home["/ â†’ HomePage"]
+    R_Movies["/movies â†’ MovieListingPage (lazy)"]
+    R_MovieD["/movies/:movieId â†’ MovieDetailPage (lazy)"]
+    R_Cinemas["/cinemas â†’ CinemasPage (lazy)"]
+    R_Showtimes["/showtimes â†’ ShowtimesDiscoveryPage"]
+    R_MyTickets["/my-tickets â†’ RequireAuth â†’ MyTicketsPage"]
+    R_TicketD["/my-tickets/:bookingId â†’ RequireAuth â†’ TicketDetailPage"]
+    R_Profile["/profile â†’ ProfilePage"]
+    R_404["* â†’ NotFoundPage"]
+  end
+
+  ML --> R_Home
+  ML --> R_Movies
+  ML --> R_MovieD
+  ML --> R_Cinemas
+  ML --> R_Showtimes
+  ML --> R_MyTickets
+  ML --> R_TicketD
+  ML --> R_Profile
+  ML --> R_404
+
+  subgraph AuthRoutes["Authentication Routes"]
+    direction LR
+    R_Login["/login â†’ LoginPage (Email + Google)"]
+    R_Reg["/register â†’ RegisterPage"]
+    R_Verify["/verify-email â†’ VerifyEmailPage (OTP)"]
+    R_Forgot["/forgot-password â†’ ForgotPasswordPage"]
+    R_Reset["/reset-password â†’ ResetPasswordPage"]
+  end
+
+  AL --> R_Login
+  AL --> R_Reg
+  AL --> R_Verify
+  AL --> R_Forgot
+  AL --> R_Reset
+
+  subgraph BookingRoutes["Booking & Payment Flow"]
+    direction LR
+    R_Seats["/booking/seats/:showtimeId â†’ SeatSelectionPage"]
+    R_Checkout["/booking/checkout â†’ RequireAuth â†’ CheckoutPage"]
+    R_Pay["/booking/payment/:paymentId â†’ RequireAuth â†’ PaymentPage"]
+    R_Result["/booking/result â†’ RequireAuth â†’ BookingResultPage"]
+  end
+
+  BL --> R_Seats
+  BL --> R_Checkout
+  BL --> R_Pay
+  BL --> R_Result
+
+  subgraph AdminRoutes["Role-Scoped Admin & Staff Routes"]
+    direction LR
+    R_Idx["/admin â†’ Redirect /admin/checkins"]
+    R_Checkin["/admin/checkins â†’ CheckinPage (lazy)"]
+    R_ShowtimeAdm["/admin/showtimes â†’ AdminShowtimesPage"]
+    R_MovieAdm["/admin/movies â†’ AdminMoviesPage (lazy)"]
+    R_CinemaAdm["/admin/cinemas â†’ AdminCinemasPage (lazy)"]
+    R_Reports["/admin/reports â†’ ReportsDashboardPage (lazy)"]
+    R_Staff["/admin/staff â†’ StaffManagementPage (lazy)"]
+  end
+
+  ADM --> R_Idx
+  ADM --> R_Checkin
+  ADM --> R_ShowtimeAdm
+  ADM --> R_MovieAdm
+  ADM --> R_CinemaAdm
+  ADM --> R_Reports
+  ADM --> R_Staff

@@ -1,0 +1,65 @@
+flowchart LR
+  %% Actors (Tác nhân)
+  Guest["👤 Khách vãng lai (Guest)"]
+  Customer["👤 Thành viên (Customer)"]
+  Staff["👤 Nhân viên rạp (Staff)"]
+  Manager["👤 Quản lý cụm rạp (Manager)"]
+  Admin["👤 Quản trị viên (Admin)"]
+
+  %% Kế thừa vai trò
+  Customer -->|kế thừa| Guest
+  Manager -->|kế thừa| Staff
+
+  subgraph CinemaHub["Hệ thống Đặt vé Xem phim Trực tuyến — CinemaHub"]
+    direction TB
+
+    subgraph PublicMember["Phân hệ Khách hàng (Public & Member)"]
+      direction TB
+      UC01(["UC-01: Tìm kiếm & lọc phim, suất chiếu"])
+      UCView(["Xem chi tiết phim, rạp & sơ đồ ghế"])
+      UCReg(["Đăng ký & xác thực OTP 6 chữ số"])
+      UCAuth(["Đăng nhập & quản lý hồ sơ (Email / Google + JWT)"])
+      UC02(["UC-02: Chọn ghế & giữ ghế 5 phút"])
+      UC03(["UC-03: Đặt vé, bắp nước & thanh toán"])
+      UCTicket(["Nhận vé QR & email xác nhận"])
+      UCCancel(["Xem lịch sử & hủy vé hoàn tiền"])
+    end
+
+    subgraph OpsAdmin["Phân hệ Vận hành & Quản trị (Staff / Manager / Admin)"]
+      direction TB
+      UC04(["UC-04: Soát vé QR (Check-in ±30 phút)"])
+      UCAud(["Xem danh sách khán giả theo rạp"])
+      UC05(["UC-05: Quản lý suất chiếu & bảng giá"])
+      UCRep(["Xem báo cáo doanh thu & tỉ lệ lấp đầy"])
+      UCStaff(["Quản lý nhân sự & phân quyền"])
+      UC06(["UC-06: Quản lý Phim, Cụm rạp & Phòng chiếu"])
+    end
+  end
+
+  %% Tương tác (Associations) có mũi tên
+  Guest --> UC01
+  Guest --> UCView
+  Guest --> UCReg
+
+  Customer --> UCAuth
+  Customer --> UC02
+  Customer --> UC03
+  Customer --> UCCancel
+
+  Staff --> UC04
+  Staff --> UCAud
+
+  Manager --> UC05
+  Manager --> UCRep
+  Manager --> UCStaff
+
+  Admin --> UC06
+  Admin --> UC05
+  Admin --> UCRep
+  Admin --> UCStaff
+
+  %% Quan hệ <<include>> / <<extend>>
+  UC02 -.->|"&lt;&lt;include&gt;&gt;"| UCAuth
+  UC03 -.->|"&lt;&lt;include&gt;&gt;"| UC02
+  UC03 -.->|"&lt;&lt;include&gt;&gt;"| UCTicket
+  UCCancel -.->|"&lt;&lt;extend&gt;&gt;"| UCTicket
