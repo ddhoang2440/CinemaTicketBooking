@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 test.describe('Cinema Ticket Booking System — Home & Responsive E2E', () => {
   test('loads home page with CINEMAHUB header, navigation and footer', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Cinema Ticket Booking System' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Phim đang chiếu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Phim sắp chiếu' })).toBeVisible();
+    await expect(page.getByLabel('Đặt vé nhanh')).toBeVisible();
     const header = page.getByRole('banner');
     await expect(header.getByRole('link', { name: 'Phim' })).toBeVisible();
     await expect(header.getByRole('link', { name: 'Rạp chiếu' })).toBeVisible();
