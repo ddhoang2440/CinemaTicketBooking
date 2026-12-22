@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, Pencil, Plus, Search, X } from 'lucide-react';
+import { Archive, Flame, Pencil, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -10,10 +10,22 @@ import {
   useUpdateMovieMutation,
   type AgeRating,
   type MovieDto,
+  type MovieFormat,
   type MovieStatus,
 } from '@/features/movies/api/moviesApi';
 import { formatViDate } from '@/features/movies/utils/format';
 import { ApiClientError } from '@/lib/api/client';
+
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v === '' || v.startsWith('http://') || v.startsWith('https://'),
+    'URL phải bắt đầu bằng http:// hoặc https://',
+  )
+  .optional();
+
+const MOVIE_FORMAT_CHOICES: MovieFormat[] = ['2D', '3D', 'IMAX', '4DX'];
 
 const movieFormSchema = z.object({
   title: z.string().trim().min(1, 'Vui lòng nhập tên phim').max(255, 'Tối đa 255 ký tự'),
@@ -29,14 +41,14 @@ const movieFormSchema = z.object({
     .trim()
     .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Ngày khởi chiếu không hợp lệ')
     .optional(),
-  posterUrl: z
-    .string()
-    .trim()
-    .refine(
-      (v) => v === '' || v.startsWith('http://') || v.startsWith('https://'),
-      'URL áp phích phải bắt đầu bằng http:// hoặc https://',
-    )
-    .optional(),
+  posterUrl: optionalHttpUrl,
+  backdropUrl: optionalHttpUrl,
+  trailerUrl: optionalHttpUrl,
+  genre: z.string().trim().max(150, 'Tối đa 150 ký tự').optional(),
+  director: z.string().trim().max(255, 'Tối đa 255 ký tự').optional(),
+  cast: z.string().trim().max(2000, 'Tối đa 2000 ký tự').optional(),
+  formats: z.array(z.enum(['2D', '3D', 'IMAX', '4DX'])).min(1, 'Chọn ít nhất 1 định dạng'),
+  isHot: z.boolean().default(false),
   synopsis: z.string().trim().max(5000, 'Tối đa 5000 ký tự').optional(),
 });
 
@@ -88,6 +100,13 @@ export function AdminMoviesPage() {
       status: 'now_showing',
       releaseDate: '',
       posterUrl: '',
+      backdropUrl: '',
+      trailerUrl: '',
+      genre: '',
+      director: '',
+      cast: '',
+      formats: ['2D'],
+      isHot: false,
       synopsis: '',
     },
   });
@@ -102,6 +121,13 @@ export function AdminMoviesPage() {
       status: 'now_showing',
       releaseDate: '',
       posterUrl: '',
+      backdropUrl: '',
+      trailerUrl: '',
+      genre: '',
+      director: '',
+      cast: '',
+      formats: ['2D'],
+      isHot: false,
       synopsis: '',
     });
     setFormOpen(true);
@@ -117,6 +143,13 @@ export function AdminMoviesPage() {
       status: movie.status,
       releaseDate: movie.releaseDate ?? '',
       posterUrl: movie.posterUrl ?? '',
+      backdropUrl: movie.backdropUrl ?? '',
+      trailerUrl: movie.trailerUrl ?? '',
+      genre: movie.genre ?? '',
+      director: movie.director ?? '',
+      cast: movie.cast ?? '',
+      formats: movie.formats && movie.formats.length > 0 ? movie.formats : ['2D'],
+      isHot: Boolean(movie.isHot),
       synopsis: movie.synopsis ?? '',
     });
     setFormOpen(true);
@@ -131,6 +164,13 @@ export function AdminMoviesPage() {
       status: values.status as MovieStatus,
       releaseDate: values.releaseDate ? values.releaseDate : null,
       posterUrl: values.posterUrl ? values.posterUrl : null,
+      backdropUrl: values.backdropUrl ? values.backdropUrl : null,
+      trailerUrl: values.trailerUrl ? values.trailerUrl : null,
+      genre: values.genre ? values.genre : null,
+      director: values.director ? values.director : null,
+      cast: values.cast ? values.cast : null,
+      formats: values.formats as MovieFormat[],
+      isHot: values.isHot,
       synopsis: values.synopsis ? values.synopsis : null,
     };
 
@@ -288,7 +328,20 @@ export function AdminMoviesPage() {
               <tbody className="divide-y divide-[#E5D2BC]">
                 {movies.map((movie) => (
                   <tr key={movie.id} className="hover:bg-[#FFF9F3]">
-                    <td className="px-4 py-3 font-semibold text-[#261305]">{movie.title}</td>
+                    <td className="px-4 py-3 font-semibold text-[#261305]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{movie.title}</span>
+                        {movie.isHot && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[#B85200] px-1.5 py-0.5 text-[11px] font-bold text-[#FFF9F3]">
+                            <Flame className="h-3 w-3" aria-hidden="true" />
+                            HOT
+                          </span>
+                        )}
+                      </div>
+                      {movie.genre && (
+                        <p className="mt-0.5 text-xs font-normal text-[#5C4433]">{movie.genre}</p>
+                      )}
+                    </td>
                     <td className="px-4 py-3 tabular-nums text-[#5C4433]">{movie.durationMin} phút</td>
                     <td className="px-4 py-3">
                       <span className="rounded border border-[#D7C4B0] bg-[#F2DFCA]/60 px-2 py-0.5 text-xs font-bold text-[#261305]">
@@ -489,6 +542,105 @@ export function AdminMoviesPage() {
                     </p>
                   )}
                 </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="movie-genre" className="block text-xs font-semibold text-[#261305]">
+                    Thể loại
+                  </label>
+                  <input
+                    id="movie-genre"
+                    placeholder="Tình cảm, Tâm lý"
+                    {...register('genre')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm text-[#261305]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="movie-director" className="block text-xs font-semibold text-[#261305]">
+                    Đạo diễn
+                  </label>
+                  <input
+                    id="movie-director"
+                    {...register('director')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm text-[#261305]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="movie-cast" className="block text-xs font-semibold text-[#261305]">
+                  Diễn viên
+                </label>
+                <input
+                  id="movie-cast"
+                  placeholder="Tên các diễn viên chính, ngăn cách bằng dấu phẩy"
+                  {...register('cast')}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm text-[#261305]"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="movie-backdrop" className="block text-xs font-semibold text-[#261305]">
+                    URL ảnh nền (Backdrop)
+                  </label>
+                  <input
+                    id="movie-backdrop"
+                    type="url"
+                    placeholder="https://..."
+                    {...register('backdropUrl')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm text-[#261305]"
+                  />
+                  {errors.backdropUrl && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-[#9A4600]">
+                      {errors.backdropUrl.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="movie-trailer" className="block text-xs font-semibold text-[#261305]">
+                    URL Trailer
+                  </label>
+                  <input
+                    id="movie-trailer"
+                    type="url"
+                    placeholder="https://..."
+                    {...register('trailerUrl')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm text-[#261305]"
+                  />
+                  {errors.trailerUrl && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-[#9A4600]">
+                      {errors.trailerUrl.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#E5D2BC] bg-white px-3.5 py-2.5">
+                <fieldset>
+                  <legend className="text-xs font-semibold text-[#261305]">Định dạng chiếu *</legend>
+                  <div className="mt-1 flex flex-wrap gap-3">
+                    {MOVIE_FORMAT_CHOICES.map((fmt) => (
+                      <label key={fmt} className="inline-flex items-center gap-1.5 text-sm text-[#261305]">
+                        <input type="checkbox" value={fmt} {...register('formats')} />
+                        <span>{fmt}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {errors.formats && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-[#9A4600]">
+                      {errors.formats.message}
+                    </p>
+                  )}
+                </fieldset>
+
+                <label className="inline-flex items-center gap-2 text-sm font-semibold text-[#261305]">
+                  <input type="checkbox" {...register('isHot')} />
+                  <span>Gắn nhãn phim HOT</span>
+                </label>
               </div>
 
               <div>
