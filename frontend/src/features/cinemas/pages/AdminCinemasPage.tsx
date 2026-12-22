@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Armchair, Building2, Plus, X } from 'lucide-react';
+import { Armchair, Building2, Pencil, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -9,20 +9,56 @@ import {
   useCinemasQuery,
   useCreateAuditoriumMutation,
   useCreateCinemaMutation,
+  useUpdateCinemaMutation,
   type AuditoriumDto,
   type AuditoriumFormat,
+  type CinemaDto,
   type SeatMapItemDto,
 } from '@/features/cinemas/api/cinemasApi';
 import { ApiClientError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/useAuth';
 import { cn } from '@/lib/utils/cn';
 
-const createCinemaSchema = z.object({
-  name: z.string().trim().min(1, 'Vui lòng nhập tên cụm rạp').max(255),
-  address: z.string().trim().min(1, 'Vui lòng nhập địa chỉ').max(500),
-  city: z.string().trim().min(1, 'Vui lòng nhập thành phố').max(100),
-  status: z.enum(['active', 'inactive', 'maintenance']),
-});
+const cinemaFormSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Vui lòng nhập tên cụm rạp').max(255),
+    address: z.string().trim().min(1, 'Vui lòng nhập địa chỉ').max(500),
+    city: z.string().trim().min(1, 'Vui lòng nhập thành phố').max(100),
+    latitude: z.string().trim().optional(),
+    longitude: z.string().trim().optional(),
+    status: z.enum(['active', 'inactive', 'maintenance']),
+  })
+  .superRefine((data, ctx) => {
+    const latStr = data.latitude ?? '';
+    const lngStr = data.longitude ?? '';
+    if (latStr === '' && lngStr === '') return;
+
+    if ((latStr === '') !== (lngStr === '')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['latitude'],
+        message: 'Vĩ độ và kinh độ phải nhập đủ cả hai hoặc cùng để trống',
+      });
+      return;
+    }
+
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['latitude'],
+        message: 'Vĩ độ phải nằm trong khoảng -90 đến 90',
+      });
+    }
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['longitude'],
+        message: 'Kinh độ phải nằm trong khoảng -180 đến 180',
+      });
+    }
+  });
 
 const createAuditoriumSchema = z.object({
   name: z.string().trim().min(1, 'Vui lòng nhập tên phòng chiếu').max(100),
@@ -33,7 +69,7 @@ const createAuditoriumSchema = z.object({
   status: z.enum(['active', 'inactive', 'maintenance']),
 });
 
-type CreateCinemaForm = z.infer<typeof createCinemaSchema>;
+type CinemaFormValues = z.infer<typeof cinemaFormSchema>;
 type CreateAuditoriumForm = z.infer<typeof createAuditoriumSchema>;
 
 const FORMAT_CHOICES: AuditoriumFormat[] = ['2D', '3D', 'IMAX', '4DX'];
@@ -145,6 +181,7 @@ export function AdminCinemasPage() {
   const [selectedCinemaId, setSelectedCinemaId] = useState<string>('');
   const [selectedAuditorium, setSelectedAuditorium] = useState<AuditoriumDto | null>(null);
   const [cinemaModalOpen, setCinemaModalOpen] = useState(false);
+  const [editingCinema, setEditingCinema] = useState<CinemaDto | null>(null);
   const [auditoriumModalOpen, setAuditoriumModalOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -161,11 +198,12 @@ export function AdminCinemasPage() {
     useCinemaAuditoriumsQuery(activeCinemaId || undefined);
 
   const createCinemaMutation = useCreateCinemaMutation();
+  const updateCinemaMutation = useUpdateCinemaMutation();
   const createAuditoriumMutation = useCreateAuditoriumMutation();
 
-  const cinemaForm = useForm<CreateCinemaForm>({
-    resolver: zodResolver(createCinemaSchema),
-    defaultValues: { name: '', address: '', city: '', status: 'active' },
+  const cinemaForm = useForm<CinemaFormValues>({
+    resolver: zodResolver(cinemaFormSchema),
+    defaultValues: { name: '', address: '', city: '', latitude: '', longitude: '', status: 'active' },
   });
 
   const auditoriumForm = useForm<CreateAuditoriumForm>({
@@ -173,17 +211,63 @@ export function AdminCinemasPage() {
     defaultValues: { name: '', totalSeats: 80, supportedFormats: ['2D'], status: 'active' },
   });
 
-  const handleCreateCinema = async (values: CreateCinemaForm) => {
+  const openCreateCinemaModal = () => {
+    setEditingCinema(null);
     setServerError(null);
+    cinemaForm.reset({
+      name: '',
+      address: '',
+      city: '',
+      latitude: '',
+      longitude: '',
+      status: 'active',
+    });
+    setCinemaModalOpen(true);
+  };
+
+  const openEditCinemaModal = (cinema: CinemaDto) => {
+    setEditingCinema(cinema);
+    setServerError(null);
+    cinemaForm.reset({
+      name: cinema.name,
+      address: cinema.address,
+      city: cinema.city,
+      latitude: typeof cinema.latitude === 'number' ? String(cinema.latitude) : '',
+      longitude: typeof cinema.longitude === 'number' ? String(cinema.longitude) : '',
+      status: cinema.status,
+    });
+    setCinemaModalOpen(true);
+  };
+
+  const handleSaveCinema = async (values: CinemaFormValues) => {
+    setServerError(null);
+    const hasCoords = Boolean(values.latitude && values.longitude);
+    const payload = {
+      name: values.name,
+      address: values.address,
+      city: values.city,
+      latitude: hasCoords ? Number(values.latitude) : null,
+      longitude: hasCoords ? Number(values.longitude) : null,
+      status: values.status,
+    };
+
     try {
-      const created = await createCinemaMutation.mutateAsync(values);
-      setSelectedCinemaId(created.id);
-      setBanner(`Đã tạo cụm rạp "${created.name}".`);
+      if (editingCinema) {
+        const updated = await updateCinemaMutation.mutateAsync({
+          cinemaId: editingCinema.id,
+          payload,
+        });
+        setBanner(`Đã cập nhật cụm rạp "${updated.name}".`);
+      } else {
+        const created = await createCinemaMutation.mutateAsync(payload);
+        setSelectedCinemaId(created.id);
+        setBanner(`Đã tạo cụm rạp "${created.name}".`);
+      }
       setCinemaModalOpen(false);
       cinemaForm.reset();
     } catch (err) {
       setServerError(
-        err instanceof ApiClientError ? err.message : 'Không thể tạo cụm rạp mới.',
+        err instanceof ApiClientError ? err.message : 'Không thể lưu thông tin cụm rạp.',
       );
     }
   };
@@ -220,14 +304,21 @@ export function AdminCinemasPage() {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => {
-                setServerError(null);
-                setCinemaModalOpen(true);
-              }}
+              onClick={openCreateCinemaModal}
               className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#B85200] px-4 text-sm font-bold text-[#FFF9F3] hover:bg-[#9A4600]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Thêm cụm rạp</span>
+            </button>
+          )}
+          {isAdmin && activeCinema && (
+            <button
+              type="button"
+              onClick={() => openEditCinemaModal(activeCinema)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D7C4B0] bg-white px-4 text-sm font-semibold text-[#261305] hover:bg-[#F2DFCA]"
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              <span>Sửa rạp đang chọn</span>
             </button>
           )}
           <button
@@ -358,7 +449,7 @@ export function AdminCinemasPage() {
         </section>
       </div>
 
-      {/* Create Cinema Modal */}
+      {/* Create / Edit Cinema Modal */}
       {cinemaModalOpen && (
         <div
           role="dialog"
@@ -368,7 +459,7 @@ export function AdminCinemasPage() {
         >
           <div className="w-full max-w-md rounded-lg border border-[#D7C4B0] bg-[#FFF9F3] p-6">
             <h2 id="create-cinema-title" className="text-lg font-bold text-[#261305]">
-              Thêm cụm rạp mới
+              {editingCinema ? 'Cập nhật cụm rạp' : 'Thêm cụm rạp mới'}
             </h2>
             {serverError && (
               <p role="alert" className="mt-3 text-xs font-semibold text-[#9A4600]">
@@ -376,7 +467,7 @@ export function AdminCinemasPage() {
               </p>
             )}
             <form
-              onSubmit={cinemaForm.handleSubmit(handleCreateCinema)}
+              onSubmit={cinemaForm.handleSubmit(handleSaveCinema)}
               className="mt-4 space-y-3"
               noValidate
             >
@@ -404,16 +495,76 @@ export function AdminCinemasPage() {
                   {...cinemaForm.register('address')}
                   className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
                 />
+                {cinemaForm.formState.errors.address && (
+                  <p role="alert" className="mt-1 text-xs text-[#9A4600]">
+                    {cinemaForm.formState.errors.address.message}
+                  </p>
+                )}
               </div>
-              <div>
-                <label htmlFor="cinema-city" className="block text-xs font-semibold text-[#261305]">
-                  Thành phố *
-                </label>
-                <input
-                  id="cinema-city"
-                  {...cinemaForm.register('city')}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="cinema-city" className="block text-xs font-semibold text-[#261305]">
+                    Thành phố *
+                  </label>
+                  <input
+                    id="cinema-city"
+                    {...cinemaForm.register('city')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
+                  />
+                  {cinemaForm.formState.errors.city && (
+                    <p role="alert" className="mt-1 text-xs text-[#9A4600]">
+                      {cinemaForm.formState.errors.city.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="cinema-status" className="block text-xs font-semibold text-[#261305]">
+                    Trạng thái *
+                  </label>
+                  <select
+                    id="cinema-status"
+                    {...cinemaForm.register('status')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
+                  >
+                    <option value="active">Đang hoạt động</option>
+                    <option value="maintenance">Đang bảo trì</option>
+                    <option value="inactive">Tạm ngưng</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="cinema-lat" className="block text-xs font-semibold text-[#261305]">
+                    Vĩ độ (Latitude)
+                  </label>
+                  <input
+                    id="cinema-lat"
+                    placeholder="10.7731"
+                    {...cinemaForm.register('latitude')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
+                  />
+                  {cinemaForm.formState.errors.latitude && (
+                    <p role="alert" className="mt-1 text-xs text-[#9A4600]">
+                      {cinemaForm.formState.errors.latitude.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="cinema-lng" className="block text-xs font-semibold text-[#261305]">
+                    Kinh độ (Longitude)
+                  </label>
+                  <input
+                    id="cinema-lng"
+                    placeholder="106.7009"
+                    {...cinemaForm.register('longitude')}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#D7C4B0] bg-white px-3 text-sm"
+                  />
+                  {cinemaForm.formState.errors.longitude && (
+                    <p role="alert" className="mt-1 text-xs text-[#9A4600]">
+                      {cinemaForm.formState.errors.longitude.message}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button
@@ -427,7 +578,7 @@ export function AdminCinemasPage() {
                   type="submit"
                   className="h-10 rounded-lg bg-[#B85200] px-4 text-sm font-bold text-[#FFF9F3] hover:bg-[#9A4600]"
                 >
-                  Tạo rạp
+                  {editingCinema ? 'Lưu thay đổi' : 'Tạo rạp'}
                 </button>
               </div>
             </form>
