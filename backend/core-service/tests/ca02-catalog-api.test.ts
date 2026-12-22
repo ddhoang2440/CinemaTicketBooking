@@ -23,6 +23,7 @@ import {
 import {
   MoviesService,
   buildHoChiMinhDateRangeUtc,
+  createMovieBodySchema,
   listMoviesQuerySchema,
   type CreateMovieInput,
   type IMoviesRepository,
@@ -77,6 +78,13 @@ class InMemoryMoviesRepo implements IMoviesRepository {
     }
     if (query.ageRating) {
       filtered = filtered.filter((m) => m.ageRating === query.ageRating);
+    }
+    if (query.genre) {
+      const genreNeedle = query.genre.toLowerCase();
+      filtered = filtered.filter((m) => (m.genre ?? '').toLowerCase().includes(genreNeedle));
+    }
+    if (query.isHot !== undefined) {
+      filtered = filtered.filter((m) => Boolean(m.isHot) === query.isHot);
     }
 
     const hasShowtimeFilter = Boolean(
@@ -357,6 +365,52 @@ describe('CA-02 — Unit Tests (Validators, JWT Auth, Helpers)', () => {
     ).toBe(false);
   });
 
+  it('validates W3 movie metadata filters and formats allowlist', () => {
+    const parsedQuery = listMoviesQuerySchema.safeParse({
+      genre: 'Tình cảm',
+      isHot: 'true',
+    });
+    expect(parsedQuery.success).toBe(true);
+    if (parsedQuery.success) {
+      expect(parsedQuery.data.genre).toBe('Tình cảm');
+      expect(parsedQuery.data.isHot).toBe(true);
+    }
+
+    const parsedFalse = listMoviesQuerySchema.safeParse({ isHot: 'false' });
+    expect(parsedFalse.success && parsedFalse.data.isHot).toBe(false);
+
+    expect(
+      createMovieBodySchema.safeParse({
+        title: 'Mai',
+        durationMin: 131,
+        genre: 'Tình cảm, Tâm lý',
+        director: 'Trấn Thành',
+        cast: 'Phương Anh Đào, Tuấn Trần',
+        trailerUrl: 'https://example.com/trailer',
+        formats: ['2D', 'IMAX'],
+        isHot: true,
+      }).success,
+    ).toBe(true);
+
+    // Reject duplicate formats
+    expect(
+      createMovieBodySchema.safeParse({
+        title: 'Dup Formats',
+        durationMin: 100,
+        formats: ['2D', '2D'],
+      }).success,
+    ).toBe(false);
+
+    // Reject empty formats array
+    expect(
+      createMovieBodySchema.safeParse({
+        title: 'Empty Formats',
+        durationMin: 100,
+        formats: [],
+      }).success,
+    ).toBe(false);
+  });
+
   it('verifies valid HS256 JWT and rejects alg:none, expired, tampered, wrong iss/aud', () => {
     const validToken = signAccessToken({
       sub: 'user-admin-1',
@@ -413,6 +467,8 @@ describe('CA-02 — Catalog CRUD, Search, Filter & Autocomplete API', () => {
           durationMin: 100,
           ageRating: 'C13',
           posterUrl: 'https://cdn.cinema.local/dao-pho.jpg',
+          genre: 'Tình cảm, Tâm lý',
+          isHot: true,
           releaseDate: '2026-11-01',
           status: 'now_showing',
         },
@@ -423,6 +479,8 @@ describe('CA-02 — Catalog CRUD, Search, Filter & Autocomplete API', () => {
           durationMin: 166,
           ageRating: 'C13',
           posterUrl: 'https://cdn.cinema.local/dune.jpg',
+          genre: 'Hành động, Khoa học viễn tưởng',
+          isHot: false,
           releaseDate: '2026-11-15',
           status: 'now_showing',
         },
@@ -538,6 +596,14 @@ describe('CA-02 — Catalog CRUD, Search, Filter & Autocomplete API', () => {
     );
     expect(emptyRes.status).toBe(200);
     expect(emptyRes.body.data).toHaveLength(0);
+
+    // W3 metadata filters: genre + isHot
+    const hotGenreRes = await request(app).get(
+      `/api/v1/movies?genre=${encodeURIComponent('Tình cảm')}&isHot=true`,
+    );
+    expect(hotGenreRes.status).toBe(200);
+    expect(hotGenreRes.body.data).toHaveLength(1);
+    expect(hotGenreRes.body.data[0].id).toBe(MOVIE_1_ID);
   });
 
   it('GET /api/v1/movies/autocomplete returns suggestions excluding hidden movies (SCRUM-53)', async () => {
@@ -545,6 +611,14 @@ describe('CA-02 — Catalog CRUD, Search, Filter & Autocomplete API', () => {
     expect(res.status).toBe(200);
     // MOVIE_3_ID has status 'hidden' so it must not be suggested
     expect(res.body.data).toHaveLength(0);
+
+    // Vietnamese diacritics query
+    const vnRes = await request(app).get(
+      `/api/v1/movies/autocomplete?q=${encodeURIComponent('Đào')}`,
+    );
+    expect(vnRes.status).toBe(200);
+    expect(vnRes.body.data).toHaveLength(1);
+    expect(vnRes.body.data[0].title).toBe('Đào, Phở và Piano');
 
     const duneRes = await request(app).get('/api/v1/movies/autocomplete?q=Dune&limit=5');
     expect(duneRes.status).toBe(200);
@@ -646,11 +720,30 @@ describe('CA-02 — Catalog CRUD, Search, Filter & Autocomplete API', () => {
       .send({ name: 'Rạp Mới', address: '123 ABC', city: 'Đà Nẵng' });
     expect(managerCreate.status).toBe(403);
 
-    // Admin creates cinema -> 201
+    // Half-populated coordinates -> 422
+    const halfCoords = await request(app)
+      .post('/api/v1/cinemas')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'CinemaHub Lỗi Tọa Độ',
+        address: '10 Test',
+        city: 'Đà Nẵng',
+        latitude: 16.0544,
+        longitude: null,
+      });
+    expect(halfCoords.status).toBe(422);
+
+    // Admin creates cinema with valid paired coordinates -> 201
     const adminCreate = await request(app)
       .post('/api/v1/cinemas')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'CinemaHub Hải Châu', address: '99 Bạch Đằng', city: 'Đà Nẵng' });
+      .send({
+        name: 'CinemaHub Hải Châu',
+        address: '99 Bạch Đằng',
+        city: 'Đà Nẵng',
+        latitude: 16.0544,
+        longitude: 108.2022,
+      });
     expect(adminCreate.status).toBe(201);
     expect(adminCreate.body.data.city).toBe('Đà Nẵng');
 
