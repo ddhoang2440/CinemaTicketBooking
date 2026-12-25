@@ -246,9 +246,9 @@ Hệ thống được tổ chức theo kiến trúc monorepo gồm 3 package dù
     \hline
     Độ phức tạp triển khai & Đơn giản, đóng gói tĩnh trên Vercel/Nginx, tách biệt hoàn toàn với 3 API services. & Phải duy trì Node SSR server, xử lý hydration mismatch cho đồng hồ đếm ngược và JWT in-memory. \\
     \hline
-    Tải ban đầu (đo thực tế) & \texttt{index-*.js}: \textbf{683.59 KB} trước nén (\textbf{200.01 KB} sau nén \texttt{gzip} $\le$ ngưỡng 250 KB); CSS: \textbf{52.85 KB} (\textbf{10.21 KB gzip}). & HTML có sẵn nội dung ngay lần đầu, nhưng vẫn phải tải JS bundle để hydrate. \\
+    Tải ban đầu (đo thực tế) & \texttt{index-*.js}: \textbf{684.58 KB} trước nén (\textbf{200.18 KB} sau nén \texttt{gzip} $\le$ ngưỡng 250 KB); CSS: \textbf{52.84 KB} (\textbf{10.20 KB gzip}). & HTML có sẵn nội dung ngay lần đầu, nhưng vẫn phải tải JS bundle để hydrate. \\
     \hline
-    Code splitting theo route & Chunks tách riêng: \texttt{MovieListingPage} (5.07 KB), \texttt{AdminMoviesPage} (4.17 KB), \texttt{StaffManagementPage} (4.35 KB), \texttt{ReportsDashboardPage} (3.28 KB), \texttt{CheckinPage} (3.45 KB) gzip. & Không cần thiết cho trang ít tương tác, nhưng bắt buộc cho tương tác sơ đồ ghế. \\
+    Code splitting theo route & Chunks tách riêng: \texttt{MovieListingPage} (4.82 KB), \texttt{AdminMoviesPage} (4.82 KB), \texttt{AdminCinemasPage} (4.50 KB), \texttt{StaffManagementPage} (4.36 KB), \texttt{ReportsDashboardPage} (3.28 KB), \texttt{CheckinPage} (3.46 KB) gzip. & Không cần thiết cho trang ít tương tác, nhưng bắt buộc cho tương tác sơ đồ ghế. \\
     \hline
     Phù hợp nghiệp vụ & Tối ưu cho trang chọn ghế, checkout, dashboard quản trị nhiều tương tác và giữ JWT trong RAM. & Phù hợp hơn cho trang tin tức/landing thuần SEO ít trạng thái phiên. \\
     \hline
@@ -519,19 +519,21 @@ Khu vực quản trị áp dụng bảng màu trung tính SaaS chuyên nghiệp,
 \end{table}
 
 \section{Kết quả Kiểm thử Tự động Thực tế}
-Các bộ kiểm thử được chạy trực tiếp trên PostgreSQL 17, Redis 7 và trình duyệt Chrome. Sau khi hợp nhất PR \#22 vào nhánh \texttt{main} tại commit \texttt{59bfab6}, nhóm đã chạy lại toàn bộ static analysis, Frontend unit/component, bộ Bảo mật/Auth (ID-05) và bộ Migration PG17; các bộ tích hợp nghiệp vụ TV3/BO và Chrome E2E (\texttt{full-booking-flow.spec.ts}) được chạy và nghiệm thu đầy đủ trên commit \texttt{e035b70} (ngay trước khi merge PR \#22):
+Các bộ kiểm thử được chạy trực tiếp trên PostgreSQL 17, Redis 7 và trình duyệt Chrome. Sau khi hợp nhất PR \#22, PR \#24 (QA danh mục phim/rạp) và nhánh \texttt{fix/ID-05} (đổi mật khẩu tại Profile) vào nhánh \texttt{main} tại commit \texttt{dab9ceb}, nhóm đã chạy lại static analysis, toàn bộ Frontend unit/component (\textbf{71/71}) và API Catalog (\textbf{13/13}); các bộ Bảo mật/Migration PG17 và Nghiệp vụ/E2E được giữ từ kết quả xác thực trên \texttt{59bfab6} và \texttt{e035b70}:
 \begin{table}[H]
   \centering
   \footnotesize
-  \caption{Kết quả kiểm thử tổng hợp trên toàn hệ thống (commit \texttt{59bfab6} và \texttt{e035b70})}
+  \caption{Kết quả kiểm thử tổng hợp trên toàn hệ thống (cập nhật tới \texttt{dab9ceb})}
   \renewcommand{\arraystretch}{1.25}
   \begin{tabularx}{\textwidth}{|P{3.0cm}|Y|P{3.0cm}|}
     \hline
     \textbf{Loại kiểm thử} & \textbf{Phạm vi và lệnh thực thi} & \textbf{Kết quả} \\
     \hline
-    Static Analysis (\texttt{59bfab6}) & \texttt{git diff --check}, \texttt{npm run lint}, \texttt{npm run typecheck}, \texttt{npm run build} (7 workspaces) & \textbf{PASS} (exit 0) \\
+    Static Analysis (\texttt{dab9ceb}) & \texttt{git diff --check}, \texttt{npm run lint}, \texttt{npm run typecheck}, \texttt{npm run build} (7 workspaces) & \textbf{PASS} (exit 0) \\
     \hline
-    Frontend Unit/Component (\texttt{59bfab6}) & \texttt{npm test -w @cinema/frontend} (Vitest + React Testing Library) & \textbf{66 / 66 PASS} (11 files) \\
+    Frontend Unit/Component (\texttt{dab9ceb}) & \texttt{npm test -w @cinema/frontend} (Vitest + RTL, gồm QA Catalog \& Profile) & \textbf{71 / 71 PASS} (12 files) \\
+    \hline
+    Catalog API Unit (\texttt{dab9ceb}) & \texttt{tests/ca02-catalog-api.test.ts} (lọc phim, gợi ý tiếng Việt, tọa độ rạp) & \textbf{13 / 13 PASS} \\
     \hline
     Bảo mật \& Xác thực ID-05 (\texttt{59bfab6}) & \texttt{auth.google} (4), \texttt{auth.contract} (15), \texttt{auth.api} PG17 (9), \texttt{payment/security.contract} (5), \texttt{payment/health} (4) & \textbf{37 / 37 PASS} (5 files) \\
     \hline
@@ -563,7 +565,7 @@ Các bộ kiểm thử được chạy trực tiếp trên PostgreSQL 17, Redis 
 \begin{itemize}
   \item Sinh dữ liệu theo phân phối tần suất thực tế (20\% phim hot, 50\% trung bình, 30\% thấp; khung giờ 10\% sáng, 20\% chiều, 35\% tối, 35\% khuya; phân nhóm lấp đầy Empty/Low/Medium/High/Sold-out).
   \item Trên profile \texttt{MEDIUM}, script nạp thành công \textbf{145.223 bản ghi} trong \textbf{12,09 giây} (gồm 1.153 suất chiếu, 12.506 đơn đặt vé, 27.622 vé, 8.803 lượt check-in) với \textbf{8/8 kiểm tra toàn vẹn SQL đạt 0 vi phạm}.
-  \item Về hiệu năng bundle SPA: \texttt{npm run build -w @cinema/frontend} tạo bundle chính \textbf{683.59 KB} trước nén (\textbf{200.01 KB} sau nén \texttt{gzip}, đạt yêu cầu $\le$ 250 KB gzip), các bảng truy vấn đều có chỉ mục (\texttt{idx\_showtimes\_starts\_at}, \texttt{idx\_bookings\_user\_created}, \texttt{idx\_seat\_allocations\_showtime\_id}) và phân trang qua tham số \texttt{page/pageSize}.
+  \item Về hiệu năng bundle SPA: \texttt{npm run build -w @cinema/frontend} tạo bundle chính \textbf{684.58 KB} trước nén (\textbf{200.18 KB} sau nén \texttt{gzip}, đạt yêu cầu $\le$ 250 KB gzip), các bảng truy vấn đều có chỉ mục (\texttt{idx\_showtimes\_starts\_at}, \texttt{idx\_bookings\_user\_created}, \texttt{idx\_seat\_allocations\_showtime\_id}) và phân trang qua tham số \texttt{page/pageSize}.
   \item \textbf{Kết quả \texttt{EXPLAIN ANALYZE} thực tế trên PostgreSQL 17 (tập dữ liệu đã seed):}
     \begin{itemize}
       \item Truy vấn lọc lịch chiếu đang mở bán (\texttt{core.showtimes}): sử dụng \texttt{Index Scan using idx\_showtimes\_starts\_at}, \textbf{Execution Time: 0.411 ms}.
@@ -596,25 +598,25 @@ Các bộ kiểm thử được chạy trực tiếp trên PostgreSQL 17, Redis 
 \chapter{Quy trình Làm việc và Bài học Kinh nghiệm}
 
 \section{Thống kê Đóng góp và Quy trình Git}
-Nhóm làm việc theo quy trình Feature Branch $\rightarrow$ Pull Request $\rightarrow$ Code Review $\rightarrow$ Tích hợp vào \texttt{main}. Thống kê số lượng commit theo biểu đồ GitHub Contributors trên nhánh \texttt{main} (không tính merge commits):
+Nhóm làm việc theo quy trình Feature Branch $\rightarrow$ Pull Request $\rightarrow$ Code Review $\rightarrow$ Tích hợp vào \texttt{main}. Thống kê số lượng commit trực tiếp trên nhánh \texttt{main} tính tới thời điểm hiện tại (\texttt{git shortlog -sn --no-merges main}, tổng 56 commit trực tiếp cùng các merge commit PR \#1--\#24 và \texttt{fix/ID-05}):
 \begin{table}[H]
   \centering
   \footnotesize
-  \caption{Thống kê đóng góp theo GitHub Contributors trên nhánh \texttt{main}}
+  \caption{Thống kê đóng góp thực tế trên nhánh \texttt{main} (tính đến 25/12/2026)}
   \renewcommand{\arraystretch}{1.25}
   \begin{tabularx}{\textwidth}{|P{2.5cm}|P{3.6cm}|c|Y|}
     \hline
     \textbf{Tài khoản Git} & \textbf{Thành viên} & \textbf{Commits} & \textbf{Module phụ trách chính} \\
     \hline
-    \texttt{ddhoang2440} & Đào Duy Hoàng & 15 & SH-01/02/03, Admin Showtimes UI, Shared Admin System, Homepage V3, Seeders \\
+    \texttt{ddhoang2440} & Đào Duy Hoàng & 21 & SH-01/02/03, Admin Showtimes UI, Shared Admin System, Homepage V3, Seeders, Báo cáo \& Deploy \\
     \hline
     \texttt{huycentrix} & Võ Minh Huy & 13 & Check-in QR, Reports, Notification Service, Docker Compose, CI/CD, E2E \\
     \hline
+    \texttt{Intarn} & Nguyễn Bá Quốc Học & 10 & Movies, Cinemas, Auditoriums, Seats, Couple-Seat Schema, Catalog UI/QA \\
+    \hline
+    \texttt{1yua3} & Nguyễn Gia Khánh & 6 & Auth, JWT/Refresh Token, OTP, Google Login, Profile Password, Security Tests, RBAC \\
+    \hline
     \texttt{gloryh241106} & Nguyễn Huy Hoàng & 6 & Bookings, Concessions, Tickets, Payment Service, Refund \\
-    \hline
-    \texttt{1yua3} & Nguyễn Gia Khánh & 5 & Auth, JWT/Refresh Token, OTP, Google Login, Security Tests, RBAC, Users \\
-    \hline
-    \texttt{Intarn} & Nguyễn Bá Quốc Học & 3 & Movies, Cinemas, Auditoriums, Seats, Couple-Seat Schema \\
     \hline
   \end{tabularx}
 \end{table}
