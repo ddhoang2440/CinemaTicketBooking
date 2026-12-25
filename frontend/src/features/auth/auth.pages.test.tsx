@@ -149,9 +149,11 @@ describe('Auth and profile pages', () => {
     fireEvent.change(password, { target: { value: 'password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
-    expect(await screen.findByTestId('navigation-state')).toHaveTextContent(
-      '/booking/seats|{"bookingContext":{"movieId":"movie-1","showtimeId":"show-1","seatIds":["seat-1"]},"refreshAvailability":true}',
-    );
+    await waitFor(() => {
+      expect(screen.getByTestId('navigation-state')).toHaveTextContent(
+        '/booking/seats|{"bookingContext":{"movieId":"movie-1","showtimeId":"show-1","seatIds":["seat-1"]},"refreshAvailability":true}',
+      );
+    });
     expect(screen.getByTestId('session-user')).toHaveTextContent(profile.fullName);
   });
 
@@ -302,6 +304,30 @@ describe('Auth and profile pages', () => {
     });
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Thông tin cá nhân đã được cập nhật.',
+    );
+  });
+
+  it('requests a password reset link from the profile security section', async () => {
+    vi.mocked(authApi.getProfile).mockResolvedValue(profile);
+    vi.mocked(authApi.requestPasswordReset).mockResolvedValue();
+
+    render(
+      <AuthProvider initialUser={null}>
+        <MemoryRouter>
+          <ProfilePage />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Gửi liên kết đặt lại mật khẩu' }),
+    );
+
+    await waitFor(() => {
+      expect(authApi.requestPasswordReset).toHaveBeenCalledWith(profile.email);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'liên kết đặt lại mật khẩu sẽ được gửi đến email của bạn',
     );
   });
 

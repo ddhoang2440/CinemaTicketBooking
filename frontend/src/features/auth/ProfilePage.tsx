@@ -8,7 +8,13 @@ import { ApiClientError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/useAuth';
 import { getAuthRedirectState } from '@/features/auth/authNavigation';
 import { authInputClass, authPrimaryButtonClass, FieldError } from '@/features/auth/AuthFormFields';
-import { getProfile, logout, updateProfile, type UserProfile } from '@/features/auth/authApi';
+import {
+  getProfile,
+  logout,
+  requestPasswordReset,
+  updateProfile,
+  type UserProfile,
+} from '@/features/auth/authApi';
 import { PageContainer } from '@/components/common/PageContainer';
 
 const profileSchema = z.object({
@@ -26,6 +32,9 @@ export function ProfilePage() {
   const [requestError, setRequestError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [passwordResetMessage, setPasswordResetMessage] = useState('');
+  const [passwordResetError, setPasswordResetError] = useState('');
+  const [isRequestingPasswordReset, setIsRequestingPasswordReset] = useState(false);
   const {
     register,
     handleSubmit,
@@ -80,6 +89,29 @@ export function ProfilePage() {
     reset({ fullName: profile.fullName });
     setRequestError('');
     setSuccessMessage('');
+  };
+
+  const onRequestPasswordReset = async () => {
+    if (!profile) return;
+    setPasswordResetMessage('');
+    setPasswordResetError('');
+    setIsRequestingPasswordReset(true);
+    try {
+      await requestPasswordReset(profile.email);
+      setPasswordResetMessage(
+        'Nếu tài khoản hợp lệ, liên kết đặt lại mật khẩu sẽ được gửi đến email của bạn.',
+      );
+    } catch (error) {
+      setPasswordResetError(
+        error instanceof ApiClientError && error.status === 429
+          ? 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi rồi thử lại.'
+          : error instanceof TypeError
+            ? 'Không thể kết nối máy chủ. Kiểm tra kết nối mạng rồi thử lại.'
+            : 'Chưa thể gửi liên kết đặt lại mật khẩu. Vui lòng thử lại sau.',
+      );
+    } finally {
+      setIsRequestingPasswordReset(false);
+    }
   };
 
   const onLogout = async () => {
@@ -146,18 +178,13 @@ export function ProfilePage() {
             <Ticket size={20} aria-hidden="true" />
             <span>Vé của tôi</span>
           </Link>
-          <button
-            type="button"
-            disabled
-            aria-describedby="changePasswordHint"
-            className="flex min-h-11 w-full cursor-not-allowed items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm text-[#574237] opacity-70"
+          <a
+            href="#account-security"
+            className="flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm text-[#574237] transition-colors hover:bg-[#F8F3ED] hover:text-[#261305] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D56301]"
           >
             <KeyRound size={20} aria-hidden="true" />
             <span>Đổi mật khẩu</span>
-          </button>
-          <p id="changePasswordHint" className="px-3.5 text-xs text-[#574237]">
-            Tính năng chưa được hỗ trợ.
-          </p>
+          </a>
           <div className="my-2 border-t border-[#DEC0B1]/70" />
           <button
             type="button"
@@ -256,20 +283,33 @@ export function ProfilePage() {
             </div>
           </form>
 
-          <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-[#DEC0B1] bg-white p-5 sm:flex-row sm:items-center sm:p-6">
+          <div
+            id="account-security"
+            className="flex flex-col items-start justify-between gap-4 rounded-xl border border-[#DEC0B1] bg-white p-5 sm:flex-row sm:items-center sm:p-6"
+          >
             <div>
               <h2 className="text-xl font-bold leading-7 text-[#261305]">Bảo mật tài khoản</h2>
               <p className="mt-1 text-sm leading-5 text-[#574237]">
-                Thay đổi mật khẩu định kỳ để bảo vệ tài khoản của bạn.
+                Gửi liên kết đặt lại mật khẩu đến {profile.email}.
               </p>
+              {passwordResetError ? (
+                <p role="alert" className="mt-3 rounded-lg border border-[#BA1A1A]/40 bg-[#FFEEEE] p-3 text-sm text-[#261305]">
+                  {passwordResetError}
+                </p>
+              ) : null}
+              {passwordResetMessage ? (
+                <p role="status" className="mt-3 rounded-xl bg-[#FFF2E2] px-4 py-2.5 text-sm text-[#261305]">
+                  {passwordResetMessage}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"
-              disabled
-              title="Tính năng đổi mật khẩu chưa được hỗ trợ."
-              className="h-11 w-full cursor-not-allowed rounded-lg border border-[#DEC0B1] px-5 text-sm font-semibold text-[#261305] opacity-60 sm:w-auto"
+              onClick={onRequestPasswordReset}
+              disabled={isRequestingPasswordReset}
+              className="h-11 w-full rounded-lg border border-[#DEC0B1] px-5 text-sm font-semibold text-[#261305] transition-colors hover:bg-[#F8F3ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D56301] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
-              Đổi mật khẩu
+              {isRequestingPasswordReset ? 'Đang gửi…' : 'Gửi liên kết đặt lại mật khẩu'}
             </button>
           </div>
         </section>

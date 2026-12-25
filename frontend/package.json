@@ -5,7 +5,7 @@
   "description": "Cinema Ticket Booking System — React 19 + Vite + TypeScript SPA",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5173",
+    "dev": "vite --port 8080",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
@@ -16,21 +16,23 @@
     "@cinema/api-contracts": "*",
     "@cinema/shared-types": "*",
     "@cinema/shared-utils": "*",
-    "@hookform/resolvers": "^3.9.1",
+    "@hookform/resolvers": "^3.10.0",
     "@react-oauth/google": "^0.13.5",
     "@reduxjs/toolkit": "^2.5.0",
     "@tanstack/react-query": "^5.62.8",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.500.0",
+    "nodemailer": "11.1.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.54.2",
     "react-redux": "^9.2.0",
-    "react-router-dom": "^6.28.1",
+    "react-router-dom": "^7.18.8",
     "tailwind-merge": "^2.6.0",
-    "zod": "^3.24.1"
+    "vitest": "5.1.2",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
@@ -39,7 +41,7 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.0.0",
     "vite": "^6.4.6"
   }
